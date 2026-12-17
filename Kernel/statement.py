@@ -483,6 +483,18 @@ class Roles:
         mode = self.floats.get("blend_mode", 0.0)
         return 0.5 <= mode < 1.5 or self.floats.get("alpha_clip", 0.0) >= 0.5
 
+    @property
+    def additive(self):
+        """Whether the surface blends additively (DstColor + SrcColor * Opacity)."""
+        mode = self.floats.get("blend_mode", 0.0)
+        return 3.5 <= mode < 4.5
+
+    @property
+    def modulate(self):
+        """Whether the surface modulates what is behind it (DstColor * SrcColor)."""
+        mode = self.floats.get("blend_mode", 0.0)
+        return 4.5 <= mode < 5.5
+
 
 class Material:
     """One material: what it declares, and what those declarations mean.

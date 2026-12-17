@@ -1646,24 +1646,134 @@ class MaterialBuilder:
         tree.nodes.clear()
         output = tree.nodes.new("ShaderNodeOutputMaterial")
         output.location = (600, 0)
-        if roles.floats.get("surface_unlit", 0):
-            emission = tree.nodes.new("ShaderNodeEmission")
-            emission.inputs["Color"].default_value = roles.colors.get(
-                "base_color", (1, 1, 1, 1)
+        claimed = set()
+        if roles.modulate:
+            transparent = tree.nodes.new("ShaderNodeBsdfTransparent")
+            transparent.location = (200, 0)
+            tree.links.new(transparent.outputs["BSDF"], output.inputs["Surface"])
+            color_node, color_socket, color_value = self._resolve_color_source(
+                tree, roles, claimed, default=(1.0, 1.0, 1.0, 1.0)
             )
+            opacity_socket, opacity_scalar, opacity_active = self._resolve_opacity(
+                tree, roles, color_node, claimed
+            )
+            if opacity_socket is not None or (opacity_active and opacity_scalar < 1.0):
+                mix = tree.nodes.new("ShaderNodeMix")
+                mix.data_type = "RGBA"
+                mix.blend_type = "MIX"
+                mix.clamp_factor = True
+                mix.location = (0, 50)
+                mix.inputs["A"].default_value = (1.0, 1.0, 1.0, 1.0)
+                if color_socket is not None:
+                    tree.links.new(color_socket, mix.inputs["B"])
+                else:
+                    mix.inputs["B"].default_value = color_value
+                if opacity_socket is not None:
+                    tree.links.new(opacity_socket, mix.inputs["Factor"])
+                else:
+                    mix.inputs["Factor"].default_value = opacity_scalar
+                tree.links.new(mix.outputs["Result"], transparent.inputs["Color"])
+            elif color_socket is not None:
+                tree.links.new(color_socket, transparent.inputs["Color"])
+            else:
+                transparent.inputs["Color"].default_value = color_value
+            try:
+                material.surface_render_method = "BLENDED"
+            except Exception:
+                pass
+            if roles.floats.get("surface_double_sided", 0):
+                material.use_backface_culling = False
+            self._wire_surface_uv(tree, props)
+            _orphan_textures(self, tree, props, claimed)
+            material["ruri_surface_mapping"] = "declared modulate surface"
+            return material
+        if roles.additive:
+            color_node, color_socket, color_value = self._resolve_color_source(
+                tree,
+                roles,
+                claimed,
+                prefer_emission=bool(roles.floats.get("surface_unlit", 0)),
+                default=(0.0, 0.0, 0.0, 1.0),
+            )
+            opacity_socket, opacity_scalar, _ = self._resolve_opacity(
+                tree, roles, color_node, claimed
+            )
+            transparent = tree.nodes.new("ShaderNodeBsdfTransparent")
+            transparent.location = (150, 120)
+            transparent.inputs["Color"].default_value = (1.0, 1.0, 1.0, 1.0)
+            emission = tree.nodes.new("ShaderNodeEmission")
+            emission.location = (150, -60)
+            if color_socket is not None:
+                tree.links.new(color_socket, emission.inputs["Color"])
+            else:
+                emission.inputs["Color"].default_value = color_value
+            if opacity_socket is not None:
+                tree.links.new(opacity_socket, emission.inputs["Strength"])
+            else:
+                emission.inputs["Strength"].default_value = opacity_scalar
+            add_shader = tree.nodes.new("ShaderNodeAddShader")
+            add_shader.location = (380, 20)
+            tree.links.new(transparent.outputs["BSDF"], add_shader.inputs[0])
+            tree.links.new(emission.outputs["Emission"], add_shader.inputs[1])
+            tree.links.new(add_shader.outputs["Shader"], output.inputs["Surface"])
+            try:
+                material.surface_render_method = "BLENDED"
+            except Exception:
+                pass
+            if roles.floats.get("surface_double_sided", 0):
+                material.use_backface_culling = False
+            self._wire_surface_uv(tree, props)
+            _orphan_textures(self, tree, props, claimed)
+            material["ruri_surface_mapping"] = "declared additive surface"
+            return material
+        if roles.floats.get("surface_unlit", 0):
+            color_node, color_socket, color_value = self._resolve_color_source(
+                tree, roles, claimed, prefer_emission=True, default=(1.0, 1.0, 1.0, 1.0)
+            )
+            emission = tree.nodes.new("ShaderNodeEmission")
+            emission.location = (150, 0)
+            if color_socket is not None:
+                tree.links.new(color_socket, emission.inputs["Color"])
+            else:
+                emission.inputs["Color"].default_value = color_value
             emission.inputs["Strength"].default_value = 1.0
-            tree.links.new(emission.outputs["Emission"], output.inputs["Surface"])
-            _orphan_textures(self, tree, props, set())
+            opacity_socket, opacity_scalar, opacity_active = self._resolve_opacity(
+                tree, roles, color_node, claimed
+            )
+            if opacity_active:
+                transparent = tree.nodes.new("ShaderNodeBsdfTransparent")
+                transparent.location = (150, 140)
+                transparent.inputs["Color"].default_value = (1.0, 1.0, 1.0, 1.0)
+                mix_shader = tree.nodes.new("ShaderNodeMixShader")
+                mix_shader.location = (380, 40)
+                if opacity_socket is not None:
+                    tree.links.new(opacity_socket, mix_shader.inputs["Fac"])
+                else:
+                    mix_shader.inputs["Fac"].default_value = opacity_scalar
+                tree.links.new(transparent.outputs["BSDF"], mix_shader.inputs[1])
+                tree.links.new(emission.outputs["Emission"], mix_shader.inputs[2])
+                tree.links.new(mix_shader.outputs["Shader"], output.inputs["Surface"])
+                try:
+                    material.surface_render_method = (
+                        "BLENDED" if roles.transparent else "DITHERED"
+                    )
+                except Exception:
+                    pass
+            else:
+                tree.links.new(emission.outputs["Emission"], output.inputs["Surface"])
+            if roles.floats.get("surface_double_sided", 0):
+                material.use_backface_culling = False
+            self._wire_surface_uv(tree, props)
+            _orphan_textures(self, tree, props, claimed)
             material["ruri_surface_mapping"] = "declared unlit surface"
             return material
         bsdf = tree.nodes.new("ShaderNodeBsdfPrincipled")
         bsdf.location = (200, 0)
         tree.links.new(bsdf.outputs["BSDF"], output.inputs["Surface"])
-        claimed = set()
 
         base_node = self._wire_base_colour(tree, bsdf, roles, claimed)
         self._wire_vertex_colour(tree, bsdf, roles)
-        self._wire_opacity(material, tree, bsdf, roles, base_node)
+        self._wire_opacity(material, tree, bsdf, roles, base_node, claimed)
         self._wire_normal(tree, bsdf, roles, claimed)
         self._wire_scalars(tree, bsdf, roles, claimed)
         if roles.floats.get("surface_specular_workflow", 0):
@@ -1690,7 +1800,7 @@ class MaterialBuilder:
             material["ruri_surface_limit"] = (
                 "Static texture, vertex color and opacity restored; Unity lighting is approximated by Blender BSDF."
             )
-        if roles.floats.get("blend_mode", 0) >= 2.5:
+        if 2.5 <= roles.floats.get("blend_mode", 0) < 3.5:
             material["ruri_surface_limit"] = (
                 "Premultiplied source reflection/transmission is approximate; not original-shader parity."
             )
@@ -1735,7 +1845,143 @@ class MaterialBuilder:
         tree.links.new(socket, bsdf.inputs["Base Color"])
         return node
 
-    def _wire_opacity(self, material, tree, bsdf, roles, base_node):
+    def _resolve_color_source(
+        self, tree, roles, claimed, prefer_emission=False, default=(1.0, 1.0, 1.0, 1.0)
+    ):
+        """Resolve colour texture and tint for unlit, additive, and modulate surfaces."""
+        order = ("emission", "base_color") if prefer_emission else ("base_color", "emission")
+        role = None
+        chosen = None
+        for candidate in order:
+            found = roles.first(candidate)
+            if found is not None:
+                role = found
+                chosen = candidate
+                break
+        tint = roles.colors.get(chosen) if chosen is not None else None
+        if tint is None:
+            for candidate in order:
+                tint = roles.colors.get(candidate)
+                if tint is not None:
+                    break
+        tint_rgba = (
+            (float(tint[0]), float(tint[1]), float(tint[2]), float(tint[3]))
+            if tint is not None
+            else tuple(default)
+        )
+        if role is None:
+            return None, None, tint_rgba
+        claimed.add(role.name)
+        image = self._load_image(role.guid)
+        if image is None:
+            return None, None, tint_rgba
+        node = tree.nodes.new("ShaderNodeTexImage")
+        node.image = image
+        node.location = (-400, 100)
+        node.label = role.name
+        socket = node.outputs["Color"]
+        if tint is not None and (float(tint[0]), float(tint[1]), float(tint[2])) != (1.0, 1.0, 1.0):
+            mix = tree.nodes.new("ShaderNodeMix")
+            mix.data_type = "RGBA"
+            mix.blend_type = "MULTIPLY"
+            mix.clamp_factor = False
+            mix.location = (-100, 100)
+            mix.inputs["Factor"].default_value = 1.0
+            tree.links.new(socket, mix.inputs["A"])
+            mix.inputs["B"].default_value = (
+                float(tint[0]), float(tint[1]), float(tint[2]), 1.0
+            )
+            socket = mix.outputs["Result"]
+        return node, socket, tint_rgba
+
+    def _resolve_opacity(self, tree, roles, base_node, claimed):
+        """Resolve opacity socket/scalar from explicit opacity channel role or
+        implicit base-map alpha, apply tint/scale and alpha-cutoff test.
+
+        Returns ``(socket, scalar, active)``. When ``active`` is False, opacity
+        is unused and ``(None, 1.0, False)`` is returned."""
+        opacity_texture, opacity_channel = roles.with_channel("opacity")
+        base = roles.first("base_color")
+        tint_alpha = float(roles.colors.get("base_color", (1, 1, 1, 1))[3])
+        tint_alpha *= float(roles.floats.get("opacity_scale", 1.0))
+        color_only = bool(roles.floats.get("opacity_color_only", 0))
+        has_explicit = (
+            opacity_texture is not None
+            and opacity_channel is not None
+            and 0 <= opacity_channel < 4
+        )
+        active = roles.transparent or roles.clipped or has_explicit
+        if not active:
+            return None, 1.0, False
+
+        socket = None
+        if has_explicit and not color_only:
+            claimed.add(opacity_texture.name)
+            node = None
+            if base_node is not None and (
+                (
+                    base_node.image is not None
+                    and self._images.get(opacity_texture.guid) is base_node.image
+                )
+                or (
+                    base is not None
+                    and opacity_texture.guid == base.guid
+                    and base_node.label == base.name
+                )
+            ):
+                node = base_node
+            else:
+                image = self._load_image(
+                    opacity_texture.guid,
+                    non_color=(opacity_channel != _ALPHA_CHANNEL),
+                )
+                if image is not None:
+                    node = tree.nodes.new("ShaderNodeTexImage")
+                    node.image = image
+                    node.location = (-400, -150)
+                    node.label = "{0} (opacity)".format(opacity_texture.name)
+            if node is not None:
+                if opacity_channel == _ALPHA_CHANNEL:
+                    enable_alpha_channel(node.image)
+                    socket = node.outputs["Alpha"]
+                else:
+                    sep = tree.nodes.new("ShaderNodeSeparateColor")
+                    sep.location = (-260, -150)
+                    tree.links.new(node.outputs["Color"], sep.inputs["Color"])
+                    socket = sep.outputs[opacity_channel]
+        elif base_node is not None and not color_only:
+            enable_alpha_channel(base_node.image)
+            socket = base_node.outputs["Alpha"]
+
+        if socket is not None and tint_alpha != 1.0:
+            multiply = tree.nodes.new("ShaderNodeMath")
+            multiply.operation = "MULTIPLY"
+            multiply.label = "Opacity * tint alpha"
+            multiply.inputs[1].default_value = tint_alpha
+            tree.links.new(socket, multiply.inputs[0])
+            socket = multiply.outputs["Value"]
+
+        cutoff = roles.floats.get("alpha_cutoff")
+        scalar = tint_alpha
+        if roles.clipped and cutoff is not None:
+            if socket is not None:
+                below = tree.nodes.new("ShaderNodeMath")
+                below.operation = "LESS_THAN"
+                below.location = (-250, -150)
+                below.label = "alpha cutoff {0:.3f}".format(float(cutoff))
+                below.inputs[1].default_value = float(cutoff)
+                tree.links.new(socket, below.inputs[0])
+                kept = tree.nodes.new("ShaderNodeMath")
+                kept.operation = "SUBTRACT"
+                kept.location = (-100, -150)
+                kept.inputs[0].default_value = 1.0
+                tree.links.new(below.outputs["Value"], kept.inputs[1])
+                socket = kept.outputs["Value"]
+            else:
+                scalar = float(tint_alpha >= cutoff)
+        return socket, scalar, True
+
+    def _wire_opacity(self, material, tree, bsdf, roles, base_node, claimed):
         """The blend state is material DATA, and a material that states none is
         opaque -- as it is in every pipeline. Its base map's alpha is opacity only
         when the material says it blends or clips, or a layer names that channel
@@ -1749,54 +1995,14 @@ class MaterialBuilder:
         keeps a texel whose alpha REACHES the cutoff -- the engines' own
         clip(alpha - cutoff) -- so a zero cutoff keeps every texel. A cutoff a
         material merely carries while it does not clip is not a test."""
-        transparent = roles.transparent
-        clipped = roles.clipped
-        opacity_texture, opacity_channel = roles.with_channel("opacity")
-        base = roles.first("base_color")
-        named = (
-            opacity_texture is not None
-            and opacity_texture is base
-            and opacity_channel == _ALPHA_CHANNEL
-        )
-        tint_alpha = float(roles.colors.get("base_color", (1, 1, 1, 1))[3])
-        tint_alpha *= float(roles.floats.get("opacity_scale", 1.0))
-        color_only = bool(roles.floats.get("opacity_color_only", 0))
-        if transparent or clipped or named:
-            cutoff = roles.floats.get("alpha_cutoff")
-            socket = None
-            if base_node is not None and not color_only:
-                enable_alpha_channel(base_node.image)
-                socket = base_node.outputs["Alpha"]
-                if tint_alpha != 1.0:
-                    multiply = tree.nodes.new("ShaderNodeMath")
-                    multiply.operation = "MULTIPLY"
-                    multiply.label = "Opacity �� tint alpha"
-                    multiply.inputs[1].default_value = tint_alpha
-                    tree.links.new(socket, multiply.inputs[0])
-                    socket = multiply.outputs["Value"]
-            if socket is None:
-                bsdf.inputs["Alpha"].default_value = (
-                    float(tint_alpha >= cutoff)
-                    if clipped and cutoff is not None
-                    else tint_alpha
-                )
-            elif clipped and cutoff is not None:
-                below = tree.nodes.new("ShaderNodeMath")
-                below.operation = "LESS_THAN"
-                below.location = (-250, -150)
-                below.label = "alpha cutoff {0:.3f}".format(float(cutoff))
-                below.inputs[1].default_value = float(cutoff)
-                tree.links.new(socket, below.inputs[0])
-                kept = tree.nodes.new("ShaderNodeMath")
-                kept.operation = "SUBTRACT"
-                kept.location = (-100, -150)
-                kept.inputs[0].default_value = 1.0
-                tree.links.new(below.outputs["Value"], kept.inputs[1])
-                socket = kept.outputs["Value"]
+        socket, scalar, active = self._resolve_opacity(tree, roles, base_node, claimed)
+        if active:
             if socket is not None:
                 tree.links.new(socket, bsdf.inputs["Alpha"])
+            else:
+                bsdf.inputs["Alpha"].default_value = scalar
         try:
-            material.surface_render_method = "BLENDED" if transparent else "DITHERED"
+            material.surface_render_method = "BLENDED" if roles.transparent else "DITHERED"
         except Exception:
             pass
 
@@ -1847,6 +2053,8 @@ class MaterialBuilder:
         metallic_wired = False
         roughness_wired = False
         for index, packed in enumerate(roles.packed()):
+            if not any(role != "opacity" for role in packed.channels):
+                continue
             claimed.add(packed.name)
             # ALPHA IS NOT COLOUR MANAGED. Reading channel 3 says nothing about
             # how the RGB is to be read, so a map used only for its alpha must
