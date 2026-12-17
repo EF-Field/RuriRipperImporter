@@ -206,7 +206,7 @@ SAMPLE_RATE_KEY = "ruri_sample_rate"
 
 
 def build_action(clip, armature_obj, maps, path_to_meshobjects=None, options=None,
-                 display_name=None):
+                 display_name=None, activate_shapekeys=True):
     """Create a Blender action from a clip_curves.ClipCurves (the one clip
     form both the bridge blob and the disk raw-text parser produce).
 
@@ -317,7 +317,8 @@ def build_action(clip, armature_obj, maps, path_to_meshobjects=None, options=Non
                             out_locs, out_quats, out_scales)
 
     if path_to_meshobjects:
-        _apply_float_curves(action, clip, path_to_meshobjects, sample_rate, times)
+        _apply_float_curves(action, clip, path_to_meshobjects, sample_rate, times,
+                            activate=activate_shapekeys)
 
     return action, slot, n_frames
 
@@ -690,8 +691,9 @@ def write_bone_fcurves(fcurves, bone_name, frames, locs, quats, scales):
             fcurve.update()
 
 
-def _apply_float_curves(action, clip, path_to_meshobjects, sample_rate, times):
+def _apply_float_curves(action, clip, path_to_meshobjects, sample_rate, times, activate=True):
     n = len(times)
+    per_key_actions = {}
     for channel in clip.of_kind("float"):
         attribute = channel.attribute
         path = channel.path
@@ -699,6 +701,8 @@ def _apply_float_curves(action, clip, path_to_meshobjects, sample_rate, times):
             continue
         shape_name = attribute[len("blendShape."):]
         objs = path_to_meshobjects.get(path) or []
+        if not objs:
+            continue
         sampled_values = channel.sample(times)[:, 0]
         for obj in objs:
             mesh = obj.data
@@ -706,18 +710,22 @@ def _apply_float_curves(action, clip, path_to_meshobjects, sample_rate, times):
                 continue
             key = mesh.shape_keys.key_blocks[shape_name]
             # Shape-key value curves live on the mesh's Key datablock, animated
-            # through its own action so they bind to the correct id type.
+            # through its own action so they bind to the correct id type. One
+            # action + one KEY slot per clip per shape-key datablock so every
+            # blendShape curve of the clip evaluates together.
             try:
                 shape_keys = mesh.shape_keys
-                key_action = (shape_keys.animation_data.action
-                              if shape_keys.animation_data is not None else None)
-                if key_action is None:
+                entry = per_key_actions.get(shape_keys)
+                if entry is None:
                     key_action = bpy.data.actions.new(action.name + "_shapekeys")
-                fcurves, slot = prepare_channels(key_action, shape_name, "KEY")
-                # The shape-key half of THIS clip: assigned through the one
-                # adopter like everything else, but never retiming -- the caller
-                # aims the scene once, at the clip's own transform action.
-                adopt_action(shape_keys, key_action, slot, frame_range=False)
+                    if hasattr(key_action, "use_fake_user"):
+                        key_action.use_fake_user = True
+                    key_action[SAMPLE_RATE_KEY] = float(sample_rate)
+                    fcurves, slot = prepare_channels(key_action, key_action.name, "KEY")
+                    entry = (key_action, fcurves, slot)
+                    per_key_actions[shape_keys] = entry
+                else:
+                    key_action, fcurves, slot = entry
                 data_path = key.path_from_id("value")
                 fcurve = fcurves.new(data_path)
                 fcurve.keyframe_points.add(n)
@@ -725,9 +733,42 @@ def _apply_float_curves(action, clip, path_to_meshobjects, sample_rate, times):
                 co[0::2] = times * sample_rate
                 co[1::2] = sampled_values / 100.0
                 fcurve.keyframe_points.foreach_set("co", co)
+                fcurve.keyframe_points.foreach_set(
+                    "interpolation", np.full(n, 1, dtype=np.int32))  # LINEAR
                 fcurve.update()
             except Exception:
                 continue
+    if activate:
+        for shape_keys, (key_action, _fcurves, slot) in per_key_actions.items():
+            # Reset stale shape-key values from any previous clip before activating
+            # the new one so unkeyed morph targets do not stay stuck at prior weights.
+            for block in shape_keys.key_blocks[1:]:
+                block.value = 0.0
+            # The shape-key half of THIS clip: assigned through the one adopter
+            # like everything else, but never retiming -- the caller aims the
+            # scene once, at the clip's own transform action.
+            adopt_action(shape_keys, key_action, slot, frame_range=False)
+
+
+def _rig_mesh_objects(rig):
+    """Every mesh object driven by ``rig`` that carries shape keys, indexed by
+    its name and under the empty path (for engines whose morph curves target the
+    character's meshes without naming one specific mesh component)."""
+    by_path = {}
+    for obj in bpy.data.objects:
+        if obj.type != "MESH" or not getattr(obj.data, "shape_keys", None):
+            continue
+        driven = obj.parent is rig or any(
+            modifier.type == "ARMATURE" and modifier.object is rig
+            for modifier in obj.modifiers)
+        if not driven:
+            continue
+        by_path.setdefault("", []).append(obj)
+        by_path.setdefault(obj.name, []).append(obj)
+        head, sep, tail = obj.name.rpartition(".")
+        if sep and tail.isdigit() and len(tail) == 3:
+            by_path.setdefault(head, []).append(obj)
+    return by_path
 
 
 def _escape(name):
@@ -754,12 +795,17 @@ def play(context, rig, clips, options, activate=False):
     if maps is None:
         return {}, ["{0} carries no rig identity -- it was not built by this add-on, "
                     "so a performance has nothing to bind to.".format(rig.name)]
+    path_to_meshobjects = _rig_mesh_objects(rig) or None
     landed = {}
     lines = []
     for clip in clips:
-        action, slot, frames = build_action(clip, rig, maps, options=options,
-                                            display_name=clip.name)
-        if activate and not landed:
+        activate_this = activate and not landed
+        action, slot, frames = build_action(clip, rig, maps,
+                                            path_to_meshobjects=path_to_meshobjects,
+                                            options=options,
+                                            display_name=clip.name,
+                                            activate_shapekeys=activate_this)
+        if activate_this:
             adopt_action(rig, action, slot, scene=context.scene)
         landed[clip.key] = (action, slot)
         lines.append("{0}: {1} frame(s)".format(action.name, frames))
