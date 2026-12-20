@@ -2,7 +2,7 @@
   "host": "Substance",
   "family": "Endfield",
   "stack": "ruri_character_uber_endfield",
-  "identity": "0916008d499c2bd5",
+  "identity": "7da360aecf97526f",
   "shader": "Ruri_Endfield_Uber.glsl",
   "generated": "Ruri.RenderPipelines.Generator — 勿手改;改真源后重跑 codegen",
   "operations": [
@@ -79,7 +79,6 @@
     "keywords": [
       "DISABLE_DRAW_UNDER_HAIR",
       "MAIN_LIGHT_CALCULATE_SHADOWS",
-      "SKINNING_CACHE_PULL",
       "SKINNING_VERTEX",
       "_NORMALMAP"
     ],
@@ -541,18 +540,6 @@
         "srgb": false
       },
       {
-        "name": "_EnvironmentGlobalParams0",
-        "type": "vec4",
-        "widget": "Vector",
-        "srgb": false
-      },
-      {
-        "name": "_ExposureWithMiscParams",
-        "type": "vec4",
-        "widget": "Vector",
-        "srgb": false
-      },
-      {
         "name": "_EyeHighLight",
         "type": "bool",
         "widget": "Toggle",
@@ -796,12 +783,6 @@
         "name": "_HighlightMapVector",
         "type": "vec4",
         "widget": "Vector",
-        "srgb": false
-      },
-      {
-        "name": "_IgnorePostExposure",
-        "type": "float",
-        "widget": "ToggleUI",
         "srgb": false
       },
       {

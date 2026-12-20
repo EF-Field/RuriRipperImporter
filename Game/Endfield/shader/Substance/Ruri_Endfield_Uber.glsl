@@ -115,8 +115,6 @@ uniform_specialization int _CharaPartID;
 uniform_specialization bool DISABLE_DRAW_UNDER_HAIR;
 //: param custom { "default": false, "label": "MAIN_LIGHT_CALCULATE_SHADOWS", "group": "1 变体开关" }
 uniform_specialization bool MAIN_LIGHT_CALCULATE_SHADOWS;
-//: param custom { "default": false, "label": "SKINNING_CACHE_PULL", "group": "1 变体开关" }
-uniform_specialization bool SKINNING_CACHE_PULL;
 //: param custom { "default": false, "label": "SKINNING_VERTEX", "group": "1 变体开关" }
 uniform_specialization bool SKINNING_VERTEX;
 //: param custom { "default": false, "label": "_NORMALMAP", "group": "1 变体开关" }
@@ -326,10 +324,6 @@ uniform float _EnableNormalMap;
 uniform bool _EnableStylizedFresnel;
 //: param custom { "default": 0, "label": "VFX Color Adjustment", "group": "特效调色" }
 uniform float _EnableVFXColorAdjustment;
-//: param custom { "default": [1, 1, 1, 0], "label": "EnvGlobalParams0 (.x=环境光 .y=反射)", "group": "引擎全局 CP" }
-uniform vec4 _EnvironmentGlobalParams0;
-//: param custom { "default": [1, 1, 1, 1], "label": "ExposureWithMiscParams (.x=光照强度 .y=片元尾)", "group": "引擎全局 CP" }
-uniform vec4 _ExposureWithMiscParams;
 //: param custom { "default": false, "label": "Eye High Light", "group": "眼睛 Matcap" }
 uniform bool _EyeHighLight;
 //: param custom { "default": [2, 2, 2, 1], "label": "High Light Color", "widget": "color", "group": "眼睛 Matcap" }
@@ -412,8 +406,6 @@ uniform vec4 _HairBaseTintColor;
 uniform int _HeadBoneIndex;
 //: param custom { "default": [0.04, -0.01, 0, 0], "label": "HighlightMap Vector", "group": "脸部 SDF/表情" }
 uniform vec4 _HighlightMapVector;
-//: param custom { "default": 1, "label": "Ignore Post Exposure", "group": "特效贴图/流动" }
-uniform float _IgnorePostExposure;
 //: param custom { "default": 1, "label": "Use In Particle", "group": "特效贴图/流动" }
 uniform float _InParticle;
 //: param custom { "default": 300, "label": "Line Amount", "group": "头发高光/描线" }
@@ -726,6 +718,12 @@ float4 ruriNormalize(float4 v) { return v / sqrt(dot(v, v)); }
 #endif
 
 //----------------------------------------------------------------------region 结构体
+struct Affine3x4 {
+    vec4 Row0;
+    vec4 Row1;
+    vec4 Row2;
+};
+
 struct CharaVaryings {
     vec2 uv;
     vec3 positionWS;
@@ -734,10 +732,18 @@ struct CharaVaryings {
     vec4 uv1;
     vec2 uv0zw;
     vec2 uv2;
-    uint skinMatrixBase;
     vec4 positionNDC;
     vec4 color;
     vec4 positionCS;
+};
+
+struct ComputeBoneMatrixInputs {
+    Buffer boneMatrices;
+    Buffer sectionBoneMap;
+    uint sectionBoneOffset;
+    uint boneTransformOffset;
+    uint transformStorageMode;
+    bool isRefPose;
 };
 
 struct GBufferData {
@@ -750,6 +756,28 @@ struct GBufferData {
     float depth;
     vec4 shadowMask;
     uint meshRenderingLayers;
+};
+
+struct GpuSkinVertexFactoryCommonShaderParameters {
+    uint inputWeightIndexSize;
+    uint numBoneInfluencesParam;
+    uint isMorphTarget;
+    uint isRefPose;
+    uint transformStorageMode;
+    uint sectionBoneOffset;
+    uint transformBufferOffset;
+    uint maxTransformCount;
+    uint currentTransformSlot;
+    uint boneUpdatedFrameNumber;
+    uint morphUpdatedFrameNumber;
+    uint morphDeltaOffset;
+    uint previousMorphDeltaOffset;
+    Buffer boneMatrices;
+    Buffer previousBoneMatrices;
+    Buffer inputWeightStream;
+    Buffer sectionBoneMap;
+    Buffer previousMorphBuffer;
+    Buffer morphBuffer;
 };
 
 struct Light {
@@ -871,6 +899,8 @@ struct RuriGBufferData {
     float occlusion;
     float lightBlock;
     float lightSky;
+    float shadowNormalBias;
+    float shadowMinimumSpread;
     uint materialFlags;
     uint shadingModel;
     vec4 customData;
@@ -914,10 +944,20 @@ CharaVaryings ruriZeroCharaVaryings() {
     v.uv1 = vec4(0.0);
     v.uv0zw = vec2(0.0);
     v.uv2 = vec2(0.0);
-    v.skinMatrixBase = uint(0);
     v.positionNDC = vec4(0.0);
     v.color = vec4(0.0);
     v.positionCS = vec4(0.0);
+    return v;
+}
+
+ComputeBoneMatrixInputs ruriZeroComputeBoneMatrixInputs() {
+    ComputeBoneMatrixInputs v;
+    v.boneMatrices = ruriZeroBuffer();
+    v.sectionBoneMap = ruriZeroBuffer();
+    v.sectionBoneOffset = uint(0);
+    v.boneTransformOffset = uint(0);
+    v.transformStorageMode = uint(0);
+    v.isRefPose = false;
     return v;
 }
 
@@ -1045,6 +1085,8 @@ RuriGBufferData ruriZeroRuriGBufferData() {
     v.occlusion = 0.0;
     v.lightBlock = 0.0;
     v.lightSky = 0.0;
+    v.shadowNormalBias = 0.0;
+    v.shadowMinimumSpread = 0.0;
     v.materialFlags = uint(0);
     v.shadingModel = uint(0);
     v.customData = vec4(0.0);
@@ -1412,6 +1454,8 @@ RuriGBufferData OpenPbrSurface()
     surface.emissionLuminance = 0.0;
     surface.emissionColor = float3(1.0, 1.0, 1.0);
     surface.geometryThinWalled = false;
+    surface.shadowMask = float4(1.0, 1.0, 1.0, 1.0);
+    surface.shadowNormalBias = 1.0;
     return surface;
 }
 
@@ -1625,20 +1669,47 @@ vec3 ApplyFaceDecal(vec3 albedo, vec2 uv)
     return lerp(albedo, decal.rgb * _FaceDecalTintColor.rgb, weight);
 }
 
-vec4 SkinMatrixRow(uint row)
+Affine3x4 LoadCompressedBoneTransformTransposed(Buffer<float4> srcBuffer, uint baseOffset, uint boneIndex)
 {
-    return asfloat(_VertexSkinMatrices.Load4(row * 16u));
+    uint baseIndex = (baseOffset >> 4) + boneIndex * uint(3);
+    Affine3x4 transform;
+    transform.Row0 = srcBuffer[baseIndex];
+    transform.Row1 = srcBuffer[baseIndex + 1];
+    transform.Row2 = srcBuffer[baseIndex + 2];
+    return transform;
 }
 
-void SkinBoneAxes(uint matrixBase, uint meshBone, out vec3 axisX, out vec3 axisY, out vec3 axisZ)
+Affine3x4 LoadSkinningBoneTransform(ComputeBoneMatrixInputs inputs, uint transformIndex)
 {
-    uint rowBase = matrixBase + meshBone * uint(3);
-    vec4 row0 = SkinMatrixRow(rowBase + 0);
-    vec4 row1 = SkinMatrixRow(rowBase + 1);
-    vec4 row2 = SkinMatrixRow(rowBase + 2);
-    axisX = float3(row0.x, row1.x, row2.x);
-    axisY = float3(row0.y, row1.y, row2.y);
-    axisZ = float3(row0.z, row1.z, row2.z);
+    uint transformBufferIndex = inputs.boneTransformOffset + inputs.sectionBoneOffset + transformIndex;
+    return LoadCompressedBoneTransformTransposed(inputs.boneMatrices, 0, transformBufferIndex);
+}
+
+uint SkinningBoneTransformOffsetOf(uint transformBufferOffset, uint instanceOffset, uint currentTransformSlot, uint maxTransformCount, bool previousTransform)
+{
+    return transformBufferOffset + (instanceOffset + (((previousTransform ? 1 : 0)) ^ currentTransformSlot)) * maxTransformCount;
+}
+
+// UE GpuSkinVertexFactory.ush:546-555 GetComputeBoneMatrixInputs。
+ComputeBoneMatrixInputs ComputeBoneMatrixInputsOf(GpuSkinVertexFactoryCommonShaderParameters common_, uint instanceSkinningData, Buffer<float4> boneMatrices, bool previousTransform)
+{
+    ComputeBoneMatrixInputs inputs = ruriZeroComputeBoneMatrixInputs();
+    inputs.boneMatrices = boneMatrices;
+    inputs.sectionBoneMap = common_.sectionBoneMap;
+    inputs.boneTransformOffset = SkinningBoneTransformOffsetOf(common_.transformBufferOffset, instanceSkinningData * ((common_.isRefPose != 0 ? 0 : 1)), common_.currentTransformSlot, common_.maxTransformCount, previousTransform);
+    inputs.transformStorageMode = common_.transformStorageMode;
+    inputs.sectionBoneOffset = common_.sectionBoneOffset;
+    inputs.isRefPose = common_.isRefPose != 0;
+    return inputs;
+}
+
+void SkinBoneAxes(uint meshBone, out vec3 axisX, out vec3 axisY, out vec3 axisZ)
+{
+    GpuSkinVertexFactoryCommonShaderParameters common_ = gpuSkinVertexFactoryBase.common;
+    Affine3x4 bone = LoadSkinningBoneTransform(ComputeBoneMatrixInputsOf(common_, 0, common_.boneMatrices, false), meshBone);
+    axisX = float3(bone.Row0.x, bone.Row1.x, bone.Row2.x);
+    axisY = float3(bone.Row0.y, bone.Row1.y, bone.Row2.y);
+    axisZ = float3(bone.Row0.z, bone.Row1.z, bone.Row2.z);
 }
 
 vec3 SampleNormalMapTangentSpace(vec2 uv)
@@ -1713,9 +1784,10 @@ vec3 SampleShadowLut(vec3 albedo)
     return lerp(lut0.rgb, lut1.rgb, bFrac);
 }
 
-float Luminance(vec3 linearRgb)
+// Rec.709 亮度(真源历史压缩用的那组系数)。
+float Luminance(vec3 color)
 {
-    return dot(linearRgb, float3(0.2126729, 0.7151522, 0.0721750));
+    return dot(color, float3(0.2125999927520751953125, 0.715200006961822509765625, 0.072200000286102294921875));
 }
 
 vec3 ComputeShadowColor(vec3 albedo)
@@ -1949,7 +2021,7 @@ void Endfield_Face(inout RuriData ruriData, CharaVaryings input_, inout RuriGBuf
     vec3 faceRight = float3(RURI_MATRIX_M[0].x, RURI_MATRIX_M[0].y, RURI_MATRIX_M[0].z);
     vec3 faceUp = float3(RURI_MATRIX_M[1].x, RURI_MATRIX_M[1].y, RURI_MATRIX_M[1].z);
     vec3 faceForward = float3(RURI_MATRIX_M[2].x, RURI_MATRIX_M[2].y, RURI_MATRIX_M[2].z);
-    if ((SKINNING_CACHE_PULL || SKINNING_VERTEX))
+    if (SKINNING_VERTEX)
     {
         // 调色板在实例局部系:头骨蒙皮矩阵三乘三的列,经对象矩阵的方向列转到世界系。
         vec3 objectRight = faceRight;
@@ -1958,7 +2030,7 @@ void Endfield_Face(inout RuriData ruriData, CharaVaryings input_, inout RuriGBuf
         vec3 headAxisX;
         vec3 headAxisY;
         vec3 headAxisZ;
-        SkinBoneAxes(input_.skinMatrixBase, uint(_HeadBoneIndex), headAxisX, headAxisY, headAxisZ);
+        SkinBoneAxes(uint(_HeadBoneIndex), headAxisX, headAxisY, headAxisZ);
         faceRight = objectRight * headAxisX.x + objectUp * headAxisX.y + objectForward * headAxisX.z;
         faceUp = objectRight * headAxisY.x + objectUp * headAxisY.y + objectForward * headAxisY.z;
         faceForward = objectRight * headAxisZ.x + objectUp * headAxisZ.y + objectForward * headAxisZ.z;
