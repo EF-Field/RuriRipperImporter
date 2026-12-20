@@ -79,7 +79,6 @@
     "keywords": [
       "DISABLE_DRAW_UNDER_HAIR",
       "MAIN_LIGHT_CALCULATE_SHADOWS",
-      "SKINNING_VERTEX",
       "_NORMALMAP"
     ],
     "uniforms": [
@@ -772,12 +771,6 @@
         "type": "vec4",
         "widget": "Color",
         "srgb": true
-      },
-      {
-        "name": "_HeadBoneIndex",
-        "type": "int",
-        "widget": "Int",
-        "srgb": false
       },
       {
         "name": "_HighlightMapVector",

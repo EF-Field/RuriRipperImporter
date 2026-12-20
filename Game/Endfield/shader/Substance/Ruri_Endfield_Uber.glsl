@@ -115,8 +115,6 @@ uniform_specialization int _CharaPartID;
 uniform_specialization bool DISABLE_DRAW_UNDER_HAIR;
 //: param custom { "default": false, "label": "MAIN_LIGHT_CALCULATE_SHADOWS", "group": "1 变体开关" }
 uniform_specialization bool MAIN_LIGHT_CALCULATE_SHADOWS;
-//: param custom { "default": false, "label": "SKINNING_VERTEX", "group": "1 变体开关" }
-uniform_specialization bool SKINNING_VERTEX;
 //: param custom { "default": false, "label": "_NORMALMAP", "group": "1 变体开关" }
 uniform_specialization bool _NORMALMAP;
 //: param custom { "default": "", "default_color": [0.0, 0.0, 0.0, 0.0], "label": "Blend Tex", "usage": "texture", "group": "2 贴图" }
@@ -402,8 +400,6 @@ uniform float _FurTTIntensity;
 uniform vec4 _HairAddTintColor;
 //: param custom { "default": [1, 1, 1, 1], "label": "Hair Base Tint Color", "widget": "color", "srgb": true, "group": "头发高光/描线" }
 uniform vec4 _HairBaseTintColor;
-//: param custom { "default": 0, "label": "Head Bone Mesh Index (skinning)", "min": 0, "max": 1, "group": "脸部 SDF/表情" }
-uniform int _HeadBoneIndex;
 //: param custom { "default": [0.04, -0.01, 0, 0], "label": "HighlightMap Vector", "group": "脸部 SDF/表情" }
 uniform vec4 _HighlightMapVector;
 //: param custom { "default": 1, "label": "Use In Particle", "group": "特效贴图/流动" }
@@ -718,12 +714,6 @@ float4 ruriNormalize(float4 v) { return v / sqrt(dot(v, v)); }
 #endif
 
 //----------------------------------------------------------------------region 结构体
-struct Affine3x4 {
-    vec4 Row0;
-    vec4 Row1;
-    vec4 Row2;
-};
-
 struct CharaVaryings {
     vec2 uv;
     vec3 positionWS;
@@ -737,15 +727,6 @@ struct CharaVaryings {
     vec4 positionCS;
 };
 
-struct ComputeBoneMatrixInputs {
-    Buffer boneMatrices;
-    Buffer sectionBoneMap;
-    uint sectionBoneOffset;
-    uint boneTransformOffset;
-    uint transformStorageMode;
-    bool isRefPose;
-};
-
 struct GBufferData {
     vec3 baseColor;
     float smoothness;
@@ -756,28 +737,6 @@ struct GBufferData {
     float depth;
     vec4 shadowMask;
     uint meshRenderingLayers;
-};
-
-struct GpuSkinVertexFactoryCommonShaderParameters {
-    uint inputWeightIndexSize;
-    uint numBoneInfluencesParam;
-    uint isMorphTarget;
-    uint isRefPose;
-    uint transformStorageMode;
-    uint sectionBoneOffset;
-    uint transformBufferOffset;
-    uint maxTransformCount;
-    uint currentTransformSlot;
-    uint boneUpdatedFrameNumber;
-    uint morphUpdatedFrameNumber;
-    uint morphDeltaOffset;
-    uint previousMorphDeltaOffset;
-    Buffer boneMatrices;
-    Buffer previousBoneMatrices;
-    Buffer inputWeightStream;
-    Buffer sectionBoneMap;
-    Buffer previousMorphBuffer;
-    Buffer morphBuffer;
 };
 
 struct Light {
@@ -947,17 +906,6 @@ CharaVaryings ruriZeroCharaVaryings() {
     v.positionNDC = vec4(0.0);
     v.color = vec4(0.0);
     v.positionCS = vec4(0.0);
-    return v;
-}
-
-ComputeBoneMatrixInputs ruriZeroComputeBoneMatrixInputs() {
-    ComputeBoneMatrixInputs v;
-    v.boneMatrices = ruriZeroBuffer();
-    v.sectionBoneMap = ruriZeroBuffer();
-    v.sectionBoneOffset = uint(0);
-    v.boneTransformOffset = uint(0);
-    v.transformStorageMode = uint(0);
-    v.isRefPose = false;
     return v;
 }
 
@@ -1143,6 +1091,9 @@ vec3 LinearToSRGB(vec3 c) { return vec3(LinearToSRGB(c.r), LinearToSRGB(c.g), Li
 #define RURI_MATRIX_V (uniform_camera_view_matrix)
 #define RuriLightData (vec4(0.0, 0.0, 1.0, 0.0))
 #define RuriOrthoParams (vec4(0.0, 0.0, 0.0, is_perspective ? 0.0 : 1.0))
+#define _EnvironmentGlobalParams0 (vec4(1.0, 1.0, 1.0, 0.0))
+#define _ExposureWithMiscParams (vec4(1.0))
+#define _IgnorePostExposure (1.0)
 #define _MainLightColor (vec4(1.0, 1.0, 1.0, 1.0))
 #define _MainLightPosition (vec4(normalize(light_main.xyz), 0.0))
 #define _ScaledScreenParams (vec4(1920.0, 1080.0, 1.0 + 1.0/1920.0, 1.0 + 1.0/1080.0))
@@ -1669,49 +1620,6 @@ vec3 ApplyFaceDecal(vec3 albedo, vec2 uv)
     return lerp(albedo, decal.rgb * _FaceDecalTintColor.rgb, weight);
 }
 
-Affine3x4 LoadCompressedBoneTransformTransposed(Buffer<float4> srcBuffer, uint baseOffset, uint boneIndex)
-{
-    uint baseIndex = (baseOffset >> 4) + boneIndex * uint(3);
-    Affine3x4 transform;
-    transform.Row0 = srcBuffer[baseIndex];
-    transform.Row1 = srcBuffer[baseIndex + 1];
-    transform.Row2 = srcBuffer[baseIndex + 2];
-    return transform;
-}
-
-Affine3x4 LoadSkinningBoneTransform(ComputeBoneMatrixInputs inputs, uint transformIndex)
-{
-    uint transformBufferIndex = inputs.boneTransformOffset + inputs.sectionBoneOffset + transformIndex;
-    return LoadCompressedBoneTransformTransposed(inputs.boneMatrices, 0, transformBufferIndex);
-}
-
-uint SkinningBoneTransformOffsetOf(uint transformBufferOffset, uint instanceOffset, uint currentTransformSlot, uint maxTransformCount, bool previousTransform)
-{
-    return transformBufferOffset + (instanceOffset + (((previousTransform ? 1 : 0)) ^ currentTransformSlot)) * maxTransformCount;
-}
-
-// UE GpuSkinVertexFactory.ush:546-555 GetComputeBoneMatrixInputs。
-ComputeBoneMatrixInputs ComputeBoneMatrixInputsOf(GpuSkinVertexFactoryCommonShaderParameters common_, uint instanceSkinningData, Buffer<float4> boneMatrices, bool previousTransform)
-{
-    ComputeBoneMatrixInputs inputs = ruriZeroComputeBoneMatrixInputs();
-    inputs.boneMatrices = boneMatrices;
-    inputs.sectionBoneMap = common_.sectionBoneMap;
-    inputs.boneTransformOffset = SkinningBoneTransformOffsetOf(common_.transformBufferOffset, instanceSkinningData * ((common_.isRefPose != 0 ? 0 : 1)), common_.currentTransformSlot, common_.maxTransformCount, previousTransform);
-    inputs.transformStorageMode = common_.transformStorageMode;
-    inputs.sectionBoneOffset = common_.sectionBoneOffset;
-    inputs.isRefPose = common_.isRefPose != 0;
-    return inputs;
-}
-
-void SkinBoneAxes(uint meshBone, out vec3 axisX, out vec3 axisY, out vec3 axisZ)
-{
-    GpuSkinVertexFactoryCommonShaderParameters common_ = gpuSkinVertexFactoryBase.common;
-    Affine3x4 bone = LoadSkinningBoneTransform(ComputeBoneMatrixInputsOf(common_, 0, common_.boneMatrices, false), meshBone);
-    axisX = float3(bone.Row0.x, bone.Row1.x, bone.Row2.x);
-    axisY = float3(bone.Row0.y, bone.Row1.y, bone.Row2.y);
-    axisZ = float3(bone.Row0.z, bone.Row1.z, bone.Row2.z);
-}
-
 vec3 SampleNormalMapTangentSpace(vec2 uv)
 {
     vec4 s = ruriRead_BumpMap(uv);
@@ -2021,20 +1929,6 @@ void Endfield_Face(inout RuriData ruriData, CharaVaryings input_, inout RuriGBuf
     vec3 faceRight = float3(RURI_MATRIX_M[0].x, RURI_MATRIX_M[0].y, RURI_MATRIX_M[0].z);
     vec3 faceUp = float3(RURI_MATRIX_M[1].x, RURI_MATRIX_M[1].y, RURI_MATRIX_M[1].z);
     vec3 faceForward = float3(RURI_MATRIX_M[2].x, RURI_MATRIX_M[2].y, RURI_MATRIX_M[2].z);
-    if (SKINNING_VERTEX)
-    {
-        // 调色板在实例局部系:头骨蒙皮矩阵三乘三的列,经对象矩阵的方向列转到世界系。
-        vec3 objectRight = faceRight;
-        vec3 objectUp = faceUp;
-        vec3 objectForward = faceForward;
-        vec3 headAxisX;
-        vec3 headAxisY;
-        vec3 headAxisZ;
-        SkinBoneAxes(uint(_HeadBoneIndex), headAxisX, headAxisY, headAxisZ);
-        faceRight = objectRight * headAxisX.x + objectUp * headAxisX.y + objectForward * headAxisX.z;
-        faceUp = objectRight * headAxisY.x + objectUp * headAxisY.y + objectForward * headAxisY.z;
-        faceForward = objectRight * headAxisZ.x + objectUp * headAxisZ.y + objectForward * headAxisZ.z;
-    }
     if (_FBXRotationFix > 0.5)
     {
         vec3 tmp = faceRight;
@@ -2652,7 +2546,7 @@ vec3 Shell_DyeBlend(vec2 uv, vec3 albedo)
     if (!_FurDyeEnable)
         return albedo;
     vec2 dyeUV = Shell_SourceUv(uv) * _FurDyeMap_ST.xy + _FurDyeMap_ST.zw;
-    vec3 dyeSmp = _FurDyeMap.Sample(sampler_BaseMap, dyeUV).rgb;
+    vec3 dyeSmp = ruriSampleSrgb(_FurDyeMap, dyeUV).rgb;
     vec3 screenBlend = 1.0 - (1.0 - albedo) * (1.0 - dyeSmp);
     return lerp(albedo, screenBlend, _FurDyeIntensity);
 }
@@ -2663,7 +2557,7 @@ void Shell_SampleSurface(vec2 uv, float shellIdx, vec3 V, vec3 normalWS_raw, out
     float furShellNoise = (frac(sin(dot(float2(shellIdx, shellIdx), float2(12.9898, 78.233))) * 43758.5469) * 2.0 - 1.0) * _FurNoise * 0.05;
     vec2 furDirOffset = float2((furDirSmp.x * 2.0 - 1.0) * _FurDirMapEnable * _FurFlowBaseStrength + furShellNoise, (furDirSmp.y * 2.0 - 1.0) * _FurDirMapEnable * _FurFlowBaseStrength + furShellNoise);
     vec2 furSampleUV = float2((uv.x - shellIdx * furDirOffset.x) * _FurMap_ST.x + _FurMap_ST.z, (uv.y - shellIdx * furDirOffset.y) * _FurMap_ST.x + _FurMap_ST.w);
-    furSample = _FurMap.Sample(sampler_BaseMap, furSampleUV).x;
+    furSample = texture(_FurMap, furSampleUV).x;
     float cutoff = shellIdx * (_FurCutoffEnd - _FurCutoffStart) + _FurCutoffStart;
     float cutoffSharp = lerp(cutoff, sqrt(cutoff), _FurSharpen);
     float cutLo = max(cutoffSharp - 0.25, 0.0);
@@ -2742,7 +2636,7 @@ vec3 IBL_SpecularSplitSum_Endfield_Probe(vec3 V, vec3 N, float NdotV_spec, float
 {
     vec3 reflDir = reflect(-V, N);
     float cubeMip = log2(max(roughnessRaw, 0.001)) * 1.2 + 5.0;
-    vec4 cubeEnc = RuriSpecCube0.SampleLevel(samplerRuriSpecCube0, reflDir, cubeMip);
+    vec4 cubeEnc = vec4(0.2158605, 0.2158605, 0.2158605, 0.5);
     vec3 cubeSample = DecodeHDREnvironment(cubeEnc, RuriSpecCube0HDR);
     return IBL_SplitSumCombine(cubeSample, NdotV_spec, roughness, specRampEnv, ambIntensity, ambCol);
 }
@@ -2929,7 +2823,7 @@ void Endfield_VFX(inout RuriData ruriData, CharaVaryings input_, inout RuriGBuff
         disturb.y = (isNormalMode ? mad(disturbSample.y, 2.0, -1.0) * _DisturbUIntensity1 : biDisturb * _DisturbVIntensity1);
     }
     vec2 mainUV = ComputeVFXUV_Endfield(uv0, uv1, _BaseMapUVWeights, _BaseMapUVSpeed, time, custom1X, _BaseMapUVRotateMat, _BaseMap_ST, disturb, _BaseMapUseDisturb);
-    vec4 mainSample = _BaseMap.Sample(sampler_LinearRepeat, mainUV);
+    vec4 mainSample = ruriRead_BaseMap(mainUV);
     float mainAlpha = lerp(mainSample.a, mainSample.r, _UseMainTexAsAlpha);
     float baseAlpha = lerp(input_.color.a, 1.0, _DisableVertColor) * _TintColor.a * _TintColorAlpha * mainAlpha;
     float maskAlpha = 1.0;
@@ -3047,7 +2941,7 @@ void SilkStockingsSurface(float wetness, float baseAlpha, vec3 N, vec3 V, float 
     float wetSpecular = _SilkStockingsSpecularInt * lerp(_SilkStockingsSpecularMinAtMinWetness, 1.0, wetness);
     if (_SilkStockingsAdvance > 0.5)
     {
-        vec4 mask = _SilkStockingsMask.Sample(sampler_LinearRepeat, uv);
+        vec4 mask = texture(_SilkStockingsMask, uv);
         roughnessOverride = lerp(perceptualRoughness, 1.0 - mask.z, wetness);
         specularIntensity = wetSpecular * mask.x;
         anisoDirection = clamp(mad(mask.y, 2.0, -1.0), -0.949999988079071044921875, 0.949999988079071044921875);
@@ -3101,7 +2995,7 @@ float POM_Tatarchuk(vec2 uv, vec3 V, vec3 normalWS_raw, vec3 tangentDir, float t
     bool pxHit = false;
     for (float pxi = 0; pxi < pxSteps + 1.0; pxi += 1.0)
     {
-        float pxTexH = _ParallaxTex.SampleGrad(sampler_PointClamp, pxUV + pxAccum, pxDxUV, pxDyUV).r;
+        float pxTexH = ruriRead_ParallaxTex(pxUV + pxAccum).r;
         if (pxLayerH < pxTexH)
         {
             pxHitH = pxTexH;
@@ -3165,7 +3059,7 @@ vec3 IBL_SpecularSplitSum_Endfield(vec3 V, vec3 N, float NdotV_spec, float rough
 {
     vec3 reflDir = reflect(-V, N);
     float cubeMip = log2(max(roughnessRaw, 0.001)) * 1.2 + 5.0;
-    vec3 cubeSample = _CharMaxCubemap.SampleLevel(sampler_CharMaxCubemap, reflDir, cubeMip).rgb;
+    vec3 cubeSample = vec4(0.2158605, 0.2158605, 0.2158605, 0.5).rgb;
     return IBL_SplitSumCombine(cubeSample, NdotV_spec, roughness, specRampEnv, ambIntensity, ambCol);
 }
 
@@ -3173,7 +3067,7 @@ vec3 BRDF_ClearCoat_IBL_Burley(vec3 V, vec3 ccN, float ccPercRough, float ccAlph
 {
     vec3 ccReflDir = reflect(-V, ccN);
     float ccCubeMip = log2(max(ccPercRough, 0.001)) * 1.2 + 5.0;
-    vec3 ccCubeSmp = _CharMaxCubemap.SampleLevel(sampler_CharMaxCubemap, ccReflDir, ccCubeMip).rgb;
+    vec3 ccCubeSmp = vec4(0.2158605, 0.2158605, 0.2158605, 0.5).rgb;
     float ccNdotV_ibl = saturate(dot(ccN, V));
     float ccDfgX;
     float ccDfgY;
