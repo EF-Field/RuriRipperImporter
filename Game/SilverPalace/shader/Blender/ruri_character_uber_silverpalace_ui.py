@@ -615,6 +615,114 @@ NAMES = (
     'SpR2L2NormTiling',
     'SpR2L2NormHeight',
     'SpR2L2NormInt',
+    'SpEnableEmissiveFire',
+    'SpFireTilingSpeed',
+    'SpFireDistortTilingSpeed',
+    'SpFireDistortXStr',
+    'SpFireDistortYStr',
+    'SpFireRotator',
+    'SpFireTransformSpeed',
+    'SpEmissiveFireRange',
+    'SpFireStrLight',
+    'SpFireStrShade',
+    'SpFireColor1',
+    'SpFireColor2',
+    'SpFireColor3',
+    'SpEnableBicolorMode',
+    'SpBkColorBicolor',
+    'SpBkBlendModeBicolor',
+    'SpK1EdgeColorBicolor',
+    'SpK1EdgeShdBrightenBicolor',
+    'SpK1InnerColorBicolor',
+    'SpK2ColorBicolor',
+    'SpLinesColorBicolor',
+    'SpCenterBrightenShdStrBicolor',
+    'SpEnableIridescentHair',
+    'SpIridLightInt',
+    'SpIridShadeInt',
+    'SpIridWorldPosStr',
+    'SpIridNormStr',
+    'SpIridViewDirStr',
+    'SpIridModelDirStr',
+    'SpIridTiling',
+    'SpEnableIridescentSpec',
+    'SpIridSpecColor1',
+    'SpIridSpecColor2',
+    'SpIridSpecRange',
+    'SpIridSpecSmooth',
+    'SpIsAshleyHair',
+    'SpHairFireEmissive',
+    'SpCustomMiddleEmissiveColor',
+    'SpCustomThirdEmissiveColor',
+    'SpEyeLashEnable',
+    'SpEnableSpecDistort',
+    'SpColloidNoiseSpeed',
+    'SpColloidDistTfSpeed',
+    'SpFlareSpeed',
+    'SpBookBaseColor',
+    'SpBookDissolve',
+    'SpEnableCharacterGems',
+    'SpGemRefrMip',
+    'SpGemSparkleUvTO',
+    'SpGemTransmissionStr',
+    'SpGemScatterUvTO',
+    'SpGemScatterParallaxStr',
+    'SpGemScatterDistortNorm',
+    'SpGemStrRangeW',
+    'SpGemStrRangeSm',
+    'SpGemCenterStr',
+    'SpGemEdgeStr',
+    'SpEnableGlitter',
+    'SpEnableGlitterMap',
+    'SpGlitterNormStr',
+    'SpClearCoatEnable',
+    'SpCcNormInt',
+    'SpCcOccNormStr',
+    'SpCcOccWidth',
+    'SpCcOccSmooth',
+    'SpCcOccStr',
+    'SpCcRoughMin',
+    'SpCcRoughMax',
+    'SpCcThickness',
+    'SpCcTintColor',
+    'SpCcMatcapScale',
+    'SpCcMatcapLight',
+    'SpCcMatcapShade',
+    'SpCcReflEdgeRange',
+    'SpCcReflEdgeMipOff',
+    'SpCcReflEdgeInt',
+    'SpEnableIridBaseCol',
+    'SpIridNoiseTO',
+    'SpIridThickMin',
+    'SpIridThickMax',
+    'SpIridRampRange',
+    'SpIridRampOffset',
+    'SpIridAddMode',
+    'SpEnableIridSpecCol',
+    'SpIridSpecRampRange',
+    'SpIridSpecRampOffset',
+    'SpIsTranslucentMaterial',
+    'SpEnableFlowMapEmissive',
+    'SpFlowMapSpeed',
+    'SpFlowMapStrength',
+    'SpFlowMapEmIntLight',
+    'SpFlowMapEmIntShade',
+    'SpRimLightEnable',
+    'SpUseExpressions',
+    'SpExpressionMode',
+    'SpMatcapEnable',
+    'SpEnableEyesMatcap',
+    'SpUseParallax',
+    'SpUseParallaxMap',
+    'SpInvertParallaxStrength',
+    'SpMatcapRoughness',
+    'SpEnableDirIridBaseCol',
+    'SpDirIridRampPos',
+    'SpDirIridRampSmooth',
+    'SpVerticalRampEnable',
+    'SpVertRampUvScale',
+    'SpVertRampShift',
+    'SpVertRampDesat',
     'SpMraMap',
     'SpLbMaskMap',
     'SpAnisoMaskMap',
@@ -659,6 +767,29 @@ NAMES = (
     'SpFakeGlassTMap',
     'SpReactor2CentralTex',
     'SpReactor2RefractMap',
+    'SpEmissiveFireMask',
+    'SpFireDistortionMap',
+    'SpIridescentRamp',
+    'SpHairFireGradientMap',
+    'SpSpecDistortMask',
+    'SpBookIconMask',
+    'SpCrystalSparkleMap',
+    'SpGlitterMaskMap',
+    'SpGlitterSpriteMap',
+    'SpClearCoatMap',
+    'SpClearCoatMatcapMap',
+    'SpIridNoiseMap',
+    'SpIridBaseRampMap',
+    'SpIridBaseMaskMap',
+    'SpIridSpecRampMap',
+    'SpIridSpecMaskMap',
+    'SpEmissiveFlowMap',
+    'SpFlowMapEmissiveColorMap',
+    'SpParallaxMap',
+    'SpEyesMatcapNormalMap',
+    'SpDirIridRangeMap',
+    'SpDirIridRampMap',
+    'SpVerticalRampMap',
     '_BaseMap',
     '_BumpMap',
     '_EmissionMap',
@@ -1294,6 +1425,114 @@ def annotations(kit, stack):
     a['pSpR2L2NormTiling'] = bpy.props.FloatProperty(name='二型次层法线平铺', description='SpR2L2NormTiling', default=1.0, update=kit.writer(stack, 'SpR2L2NormTiling'))
     a['pSpR2L2NormHeight'] = bpy.props.FloatProperty(name='二型次层法线高度', description='SpR2L2NormHeight', default=0.0, update=kit.writer(stack, 'SpR2L2NormHeight'))
     a['pSpR2L2NormInt'] = bpy.props.FloatProperty(name='二型次层法线强度', description='SpR2L2NormInt', default=1.0, update=kit.writer(stack, 'SpR2L2NormInt'))
+    a['pSpEnableEmissiveFire'] = bpy.props.BoolProperty(name='启用火焰自发光', description='SpEnableEmissiveFire', default=False, update=kit.writer(stack, 'SpEnableEmissiveFire'))
+    a['pSpFireTilingSpeed'] = bpy.props.FloatVectorProperty(name='火焰平铺与流速', description='SpFireTilingSpeed', size=4, default=(1.0, 1.0, 0.0, 0.0,), update=kit.writer(stack, 'SpFireTilingSpeed'))
+    a['pSpFireDistortTilingSpeed'] = bpy.props.FloatVectorProperty(name='火焰扭曲平铺与流速', description='SpFireDistortTilingSpeed', size=4, default=(1.0, 1.0, 0.0, 0.0,), update=kit.writer(stack, 'SpFireDistortTilingSpeed'))
+    a['pSpFireDistortXStr'] = bpy.props.FloatProperty(name='火焰扭曲 X 强度', description='SpFireDistortXStr', default=0.0, update=kit.writer(stack, 'SpFireDistortXStr'))
+    a['pSpFireDistortYStr'] = bpy.props.FloatProperty(name='火焰扭曲 Y 强度', description='SpFireDistortYStr', default=0.0, update=kit.writer(stack, 'SpFireDistortYStr'))
+    a['pSpFireRotator'] = bpy.props.FloatProperty(name='火焰旋转角', description='SpFireRotator', default=0.0, update=kit.writer(stack, 'SpFireRotator'))
+    a['pSpFireTransformSpeed'] = bpy.props.FloatProperty(name='火焰演进速度', description='SpFireTransformSpeed', default=0.0, update=kit.writer(stack, 'SpFireTransformSpeed'))
+    a['pSpEmissiveFireRange'] = bpy.props.FloatProperty(name='火焰范围阈值', description='SpEmissiveFireRange', default=0.4, update=kit.writer(stack, 'SpEmissiveFireRange'))
+    a['pSpFireStrLight'] = bpy.props.FloatProperty(name='火焰亮部强度', description='SpFireStrLight', default=1.0, update=kit.writer(stack, 'SpFireStrLight'))
+    a['pSpFireStrShade'] = bpy.props.FloatProperty(name='火焰暗部强度', description='SpFireStrShade', default=0.5, update=kit.writer(stack, 'SpFireStrShade'))
+    a['pSpFireColor1'] = bpy.props.FloatVectorProperty(name='火焰色 1', description='SpFireColor1', size=4, subtype='COLOR', min=0.0, soft_max=1.0, default=(0.0, 0.0, 0.0, 1.0,), update=kit.writer(stack, 'SpFireColor1'))
+    a['pSpFireColor2'] = bpy.props.FloatVectorProperty(name='火焰色 2', description='SpFireColor2', size=4, subtype='COLOR', min=0.0, soft_max=1.0, default=(1.0, 1.0, 1.0, 1.0,), update=kit.writer(stack, 'SpFireColor2'))
+    a['pSpFireColor3'] = bpy.props.FloatVectorProperty(name='火焰色 3', description='SpFireColor3', size=4, subtype='COLOR', min=0.0, soft_max=1.0, default=(1.0, 1.0, 1.0, 1.0,), update=kit.writer(stack, 'SpFireColor3'))
+    a['pSpEnableBicolorMode'] = bpy.props.BoolProperty(name='启用双色头发', description='SpEnableBicolorMode', default=False, update=kit.writer(stack, 'SpEnableBicolorMode'))
+    a['pSpBkColorBicolor'] = bpy.props.FloatVectorProperty(name='双色底高光色', description='SpBkColorBicolor', size=4, subtype='COLOR_GAMMA', min=0.0, max=1.0, default=(1.0, 1.0, 1.0, 1.0,), update=kit.writer(stack, 'SpBkColorBicolor'))
+    a['pSpBkBlendModeBicolor'] = bpy.props.FloatProperty(name='双色底高光混合模式', description='SpBkBlendModeBicolor', default=0.0, min=0.0, max=1.0, update=kit.writer(stack, 'SpBkBlendModeBicolor'))
+    a['pSpK1EdgeColorBicolor'] = bpy.props.FloatVectorProperty(name='双色 K1 边缘色', description='SpK1EdgeColorBicolor', size=4, subtype='COLOR_GAMMA', min=0.0, max=1.0, default=(1.0, 1.0, 1.0, 1.0,), update=kit.writer(stack, 'SpK1EdgeColorBicolor'))
+    a['pSpK1EdgeShdBrightenBicolor'] = bpy.props.FloatProperty(name='双色 K1 暗部边缘提亮', description='SpK1EdgeShdBrightenBicolor', default=0.0, update=kit.writer(stack, 'SpK1EdgeShdBrightenBicolor'))
+    a['pSpK1InnerColorBicolor'] = bpy.props.FloatVectorProperty(name='双色 K1 内芯色', description='SpK1InnerColorBicolor', size=4, subtype='COLOR_GAMMA', min=0.0, max=1.0, default=(1.0, 1.0, 1.0, 1.0,), update=kit.writer(stack, 'SpK1InnerColorBicolor'))
+    a['pSpK2ColorBicolor'] = bpy.props.FloatVectorProperty(name='双色 K2 颜色', description='SpK2ColorBicolor', size=4, subtype='COLOR_GAMMA', min=0.0, max=1.0, default=(1.0, 1.0, 1.0, 1.0,), update=kit.writer(stack, 'SpK2ColorBicolor'))
+    a['pSpLinesColorBicolor'] = bpy.props.FloatVectorProperty(name='双色发丝线条色', description='SpLinesColorBicolor', size=4, subtype='COLOR_GAMMA', min=0.0, max=1.0, default=(1.0, 1.0, 1.0, 1.0,), update=kit.writer(stack, 'SpLinesColorBicolor'))
+    a['pSpCenterBrightenShdStrBicolor'] = bpy.props.FloatProperty(name='双色中心暗部提亮', description='SpCenterBrightenShdStrBicolor', default=0.0, update=kit.writer(stack, 'SpCenterBrightenShdStrBicolor'))
+    a['pSpEnableIridescentHair'] = bpy.props.BoolProperty(name='启用虹彩头发', description='SpEnableIridescentHair', default=False, update=kit.writer(stack, 'SpEnableIridescentHair'))
+    a['pSpIridLightInt'] = bpy.props.FloatProperty(name='虹彩亮部强度', description='SpIridLightInt', default=0.3, update=kit.writer(stack, 'SpIridLightInt'))
+    a['pSpIridShadeInt'] = bpy.props.FloatProperty(name='虹彩暗部强度', description='SpIridShadeInt', default=0.2, update=kit.writer(stack, 'SpIridShadeInt'))
+    a['pSpIridWorldPosStr'] = bpy.props.FloatProperty(name='虹彩世界坐标强度', description='SpIridWorldPosStr', default=0.25, update=kit.writer(stack, 'SpIridWorldPosStr'))
+    a['pSpIridNormStr'] = bpy.props.FloatProperty(name='虹彩法线贴图强度', description='SpIridNormStr', default=0.8, update=kit.writer(stack, 'SpIridNormStr'))
+    a['pSpIridViewDirStr'] = bpy.props.FloatProperty(name='虹彩视线方向强度', description='SpIridViewDirStr', default=1.0, update=kit.writer(stack, 'SpIridViewDirStr'))
+    a['pSpIridModelDirStr'] = bpy.props.FloatProperty(name='虹彩模型方向强度', description='SpIridModelDirStr', default=1.0, update=kit.writer(stack, 'SpIridModelDirStr'))
+    a['pSpIridTiling'] = bpy.props.FloatProperty(name='虹彩渐变平铺', description='SpIridTiling', default=1.0, update=kit.writer(stack, 'SpIridTiling'))
+    a['pSpEnableIridescentSpec'] = bpy.props.BoolProperty(name='启用虹彩高光', description='SpEnableIridescentSpec', default=False, update=kit.writer(stack, 'SpEnableIridescentSpec'))
+    a['pSpIridSpecColor1'] = bpy.props.FloatVectorProperty(name='虹彩高光色 1', description='SpIridSpecColor1', size=4, subtype='COLOR_GAMMA', min=0.0, max=1.0, default=(1.0, 1.0, 1.0, 1.0,), update=kit.writer(stack, 'SpIridSpecColor1'))
+    a['pSpIridSpecColor2'] = bpy.props.FloatVectorProperty(name='虹彩高光色 2', description='SpIridSpecColor2', size=4, subtype='COLOR_GAMMA', min=0.0, max=1.0, default=(1.0, 1.0, 1.0, 1.0,), update=kit.writer(stack, 'SpIridSpecColor2'))
+    a['pSpIridSpecRange'] = bpy.props.FloatProperty(name='虹彩高光范围', description='SpIridSpecRange', default=-0.05, update=kit.writer(stack, 'SpIridSpecRange'))
+    a['pSpIridSpecSmooth'] = bpy.props.FloatProperty(name='虹彩高光柔度', description='SpIridSpecSmooth', default=0.3, update=kit.writer(stack, 'SpIridSpecSmooth'))
+    a['pSpIsAshleyHair'] = bpy.props.BoolProperty(name='启用火焰发梢', description='SpIsAshleyHair', default=False, update=kit.writer(stack, 'SpIsAshleyHair'))
+    a['pSpHairFireEmissive'] = bpy.props.FloatProperty(name='火焰发梢自发光倍率', description='SpHairFireEmissive', default=1.0, update=kit.writer(stack, 'SpHairFireEmissive'))
+    a['pSpCustomMiddleEmissiveColor'] = bpy.props.FloatVectorProperty(name='火焰发梢中段自发光色', description='SpCustomMiddleEmissiveColor', size=4, subtype='COLOR', min=0.0, soft_max=1.0, default=(8.0, 1.54, 0.4, 1.0,), update=kit.writer(stack, 'SpCustomMiddleEmissiveColor'))
+    a['pSpCustomThirdEmissiveColor'] = bpy.props.FloatVectorProperty(name='火焰发梢末段自发光色', description='SpCustomThirdEmissiveColor', size=4, subtype='COLOR', min=0.0, soft_max=1.0, default=(2.0, 0.3, 0.0, 1.0,), update=kit.writer(stack, 'SpCustomThirdEmissiveColor'))
+    a['pSpEyeLashEnable'] = bpy.props.BoolProperty(name='启用睫毛半透混合', description='SpEyeLashEnable', default=False, update=kit.writer(stack, 'SpEyeLashEnable'))
+    a['pSpEnableSpecDistort'] = bpy.props.BoolProperty(name='启用皮肤高光扭曲', description='SpEnableSpecDistort', default=False, update=kit.writer(stack, 'SpEnableSpecDistort'))
+    a['pSpColloidNoiseSpeed'] = bpy.props.FloatProperty(name='胶体噪声流速', description='SpColloidNoiseSpeed', default=0.0, update=kit.writer(stack, 'SpColloidNoiseSpeed'))
+    a['pSpColloidDistTfSpeed'] = bpy.props.FloatProperty(name='胶体扭曲演进速度', description='SpColloidDistTfSpeed', default=0.0, update=kit.writer(stack, 'SpColloidDistTfSpeed'))
+    a['pSpFlareSpeed'] = bpy.props.FloatProperty(name='星芒闪烁速度', description='SpFlareSpeed', default=0.0, update=kit.writer(stack, 'SpFlareSpeed'))
+    a['pSpBookBaseColor'] = bpy.props.FloatVectorProperty(name='书页底色', description='SpBookBaseColor', size=4, subtype='COLOR_GAMMA', min=0.0, max=1.0, default=(1.0, 1.0, 1.0, 0.0,), update=kit.writer(stack, 'SpBookBaseColor'))
+    a['pSpBookDissolve'] = bpy.props.FloatProperty(name='书页图标溶解', description='SpBookDissolve', default=0.0, min=0.0, max=1.0, update=kit.writer(stack, 'SpBookDissolve'))
+    a['pSpEnableCharacterGems'] = bpy.props.BoolProperty(name='启用宝石折射', description='SpEnableCharacterGems', default=False, update=kit.writer(stack, 'SpEnableCharacterGems'))
+    a['pSpGemRefrMip'] = bpy.props.FloatProperty(name='宝石折射 Mip', description='SpGemRefrMip', default=0.0, update=kit.writer(stack, 'SpGemRefrMip'))
+    a['pSpGemSparkleUvTO'] = bpy.props.FloatVectorProperty(name='宝石星芒 UV 平铺偏移', description='SpGemSparkleUvTO', size=4, default=(1.0, 1.0, 0.0, 0.0,), update=kit.writer(stack, 'SpGemSparkleUvTO'))
+    a['pSpGemTransmissionStr'] = bpy.props.FloatProperty(name='宝石透射补光强度', description='SpGemTransmissionStr', default=0.0, update=kit.writer(stack, 'SpGemTransmissionStr'))
+    a['pSpGemScatterUvTO'] = bpy.props.FloatVectorProperty(name='宝石散射 UV 平铺偏移', description='SpGemScatterUvTO', size=4, default=(1.0, 1.0, 0.0, 0.0,), update=kit.writer(stack, 'SpGemScatterUvTO'))
+    a['pSpGemScatterParallaxStr'] = bpy.props.FloatProperty(name='宝石散射视差强度', description='SpGemScatterParallaxStr', default=0.5, update=kit.writer(stack, 'SpGemScatterParallaxStr'))
+    a['pSpGemScatterDistortNorm'] = bpy.props.FloatProperty(name='宝石散射法线扭曲', description='SpGemScatterDistortNorm', default=0.0, update=kit.writer(stack, 'SpGemScatterDistortNorm'))
+    a['pSpGemStrRangeW'] = bpy.props.FloatProperty(name='宝石强度范围宽度', description='SpGemStrRangeW', default=0.5, update=kit.writer(stack, 'SpGemStrRangeW'))
+    a['pSpGemStrRangeSm'] = bpy.props.FloatProperty(name='宝石强度范围柔度', description='SpGemStrRangeSm', default=0.2, update=kit.writer(stack, 'SpGemStrRangeSm'))
+    a['pSpGemCenterStr'] = bpy.props.FloatProperty(name='宝石中心强度', description='SpGemCenterStr', default=1.0, update=kit.writer(stack, 'SpGemCenterStr'))
+    a['pSpGemEdgeStr'] = bpy.props.FloatProperty(name='宝石边缘强度', description='SpGemEdgeStr', default=1.0, update=kit.writer(stack, 'SpGemEdgeStr'))
+    a['pSpEnableGlitter'] = bpy.props.BoolProperty(name='启用闪粉', description='SpEnableGlitter', default=False, update=kit.writer(stack, 'SpEnableGlitter'))
+    a['pSpEnableGlitterMap'] = bpy.props.BoolProperty(name='启用闪粉贴图', description='SpEnableGlitterMap', default=False, update=kit.writer(stack, 'SpEnableGlitterMap'))
+    a['pSpGlitterNormStr'] = bpy.props.FloatProperty(name='闪粉法线强度', description='SpGlitterNormStr', default=0.0, update=kit.writer(stack, 'SpGlitterNormStr'))
+    a['pSpClearCoatEnable'] = bpy.props.BoolProperty(name='启用清漆层', description='SpClearCoatEnable', default=False, update=kit.writer(stack, 'SpClearCoatEnable'))
+    a['pSpCcNormInt'] = bpy.props.FloatProperty(name='清漆法线强度', description='SpCcNormInt', default=1.0, update=kit.writer(stack, 'SpCcNormInt'))
+    a['pSpCcOccNormStr'] = bpy.props.FloatProperty(name='清漆遮蔽法线强度', description='SpCcOccNormStr', default=0.5, update=kit.writer(stack, 'SpCcOccNormStr'))
+    a['pSpCcOccWidth'] = bpy.props.FloatProperty(name='清漆遮蔽宽度', description='SpCcOccWidth', default=0.5, update=kit.writer(stack, 'SpCcOccWidth'))
+    a['pSpCcOccSmooth'] = bpy.props.FloatProperty(name='清漆遮蔽柔度', description='SpCcOccSmooth', default=0.2, update=kit.writer(stack, 'SpCcOccSmooth'))
+    a['pSpCcOccStr'] = bpy.props.FloatProperty(name='清漆遮蔽强度', description='SpCcOccStr', default=0.0, update=kit.writer(stack, 'SpCcOccStr'))
+    a['pSpCcRoughMin'] = bpy.props.FloatProperty(name='清漆粗糙度下限', description='SpCcRoughMin', default=0.0, min=0.0, max=1.0, update=kit.writer(stack, 'SpCcRoughMin'))
+    a['pSpCcRoughMax'] = bpy.props.FloatProperty(name='清漆粗糙度上限', description='SpCcRoughMax', default=1.0, min=0.0, max=1.0, update=kit.writer(stack, 'SpCcRoughMax'))
+    a['pSpCcThickness'] = bpy.props.FloatProperty(name='清漆厚度', description='SpCcThickness', default=1.0, update=kit.writer(stack, 'SpCcThickness'))
+    a['pSpCcTintColor'] = bpy.props.FloatVectorProperty(name='清漆染色', description='SpCcTintColor', size=4, subtype='COLOR_GAMMA', min=0.0, max=1.0, default=(1.0, 1.0, 1.0, 1.0,), update=kit.writer(stack, 'SpCcTintColor'))
+    a['pSpCcMatcapScale'] = bpy.props.FloatProperty(name='清漆 Matcap 缩放', description='SpCcMatcapScale', default=1.0, update=kit.writer(stack, 'SpCcMatcapScale'))
+    a['pSpCcMatcapLight'] = bpy.props.FloatProperty(name='清漆亮部 Matcap 强度', description='SpCcMatcapLight', default=1.0, update=kit.writer(stack, 'SpCcMatcapLight'))
+    a['pSpCcMatcapShade'] = bpy.props.FloatProperty(name='清漆暗部 Matcap 强度', description='SpCcMatcapShade', default=0.5, update=kit.writer(stack, 'SpCcMatcapShade'))
+    a['pSpCcReflEdgeRange'] = bpy.props.FloatProperty(name='清漆边缘反射范围', description='SpCcReflEdgeRange', default=0.5, update=kit.writer(stack, 'SpCcReflEdgeRange'))
+    a['pSpCcReflEdgeMipOff'] = bpy.props.FloatProperty(name='清漆边缘 Mip 偏移', description='SpCcReflEdgeMipOff', default=0.0, update=kit.writer(stack, 'SpCcReflEdgeMipOff'))
+    a['pSpCcReflEdgeInt'] = bpy.props.FloatProperty(name='清漆边缘反射强度', description='SpCcReflEdgeInt', default=0.0, update=kit.writer(stack, 'SpCcReflEdgeInt'))
+    a['pSpEnableIridBaseCol'] = bpy.props.BoolProperty(name='启用虹彩底色', description='SpEnableIridBaseCol', default=False, update=kit.writer(stack, 'SpEnableIridBaseCol'))
+    a['pSpIridNoiseTO'] = bpy.props.FloatVectorProperty(name='虹彩噪声平铺偏移', description='SpIridNoiseTO', size=4, default=(1.0, 1.0, 0.0, 0.0,), update=kit.writer(stack, 'SpIridNoiseTO'))
+    a['pSpIridThickMin'] = bpy.props.FloatProperty(name='虹彩薄膜厚度下限', description='SpIridThickMin', default=0.0, update=kit.writer(stack, 'SpIridThickMin'))
+    a['pSpIridThickMax'] = bpy.props.FloatProperty(name='虹彩薄膜厚度上限', description='SpIridThickMax', default=1.0, update=kit.writer(stack, 'SpIridThickMax'))
+    a['pSpIridRampRange'] = bpy.props.FloatProperty(name='虹彩渐变范围', description='SpIridRampRange', default=1.0, update=kit.writer(stack, 'SpIridRampRange'))
+    a['pSpIridRampOffset'] = bpy.props.FloatProperty(name='虹彩渐变偏移', description='SpIridRampOffset', default=0.0, update=kit.writer(stack, 'SpIridRampOffset'))
+    a['pSpIridAddMode'] = bpy.props.FloatProperty(name='虹彩叠加模式', description='SpIridAddMode', default=0.0, min=0.0, max=1.0, update=kit.writer(stack, 'SpIridAddMode'))
+    a['pSpEnableIridSpecCol'] = bpy.props.BoolProperty(name='启用虹彩高光色', description='SpEnableIridSpecCol', default=False, update=kit.writer(stack, 'SpEnableIridSpecCol'))
+    a['pSpIridSpecRampRange'] = bpy.props.FloatProperty(name='虹彩高光渐变范围', description='SpIridSpecRampRange', default=1.0, update=kit.writer(stack, 'SpIridSpecRampRange'))
+    a['pSpIridSpecRampOffset'] = bpy.props.FloatProperty(name='虹彩高光渐变偏移', description='SpIridSpecRampOffset', default=0.0, update=kit.writer(stack, 'SpIridSpecRampOffset'))
+    a['pSpIsTranslucentMaterial'] = bpy.props.BoolProperty(name='半透材质开关', description='SpIsTranslucentMaterial', default=False, update=kit.writer(stack, 'SpIsTranslucentMaterial'))
+    a['pSpEnableFlowMapEmissive'] = bpy.props.BoolProperty(name='启用流图自发光', description='SpEnableFlowMapEmissive', default=False, update=kit.writer(stack, 'SpEnableFlowMapEmissive'))
+    a['pSpFlowMapSpeed'] = bpy.props.FloatProperty(name='流图流速', description='SpFlowMapSpeed', default=0.5, update=kit.writer(stack, 'SpFlowMapSpeed'))
+    a['pSpFlowMapStrength'] = bpy.props.FloatProperty(name='流图强度', description='SpFlowMapStrength', default=0.1, update=kit.writer(stack, 'SpFlowMapStrength'))
+    a['pSpFlowMapEmIntLight'] = bpy.props.FloatProperty(name='流图亮部自发光强度', description='SpFlowMapEmIntLight', default=1.0, update=kit.writer(stack, 'SpFlowMapEmIntLight'))
+    a['pSpFlowMapEmIntShade'] = bpy.props.FloatProperty(name='流图暗部自发光强度', description='SpFlowMapEmIntShade', default=0.5, update=kit.writer(stack, 'SpFlowMapEmIntShade'))
+    a['pSpRimLightEnable'] = bpy.props.BoolProperty(name='启用角色边缘光', description='SpRimLightEnable', default=True, update=kit.writer(stack, 'SpRimLightEnable'))
+    a['pSpUseExpressions'] = bpy.props.BoolProperty(name='启用表情层', description='SpUseExpressions', default=False, update=kit.writer(stack, 'SpUseExpressions'))
+    a['pSpExpressionMode'] = bpy.props.FloatProperty(name='表情混合模式', description='SpExpressionMode', default=0.0, update=kit.writer(stack, 'SpExpressionMode'))
+    a['pSpMatcapEnable'] = bpy.props.BoolProperty(name='启用 Matcap', description='SpMatcapEnable', default=False, update=kit.writer(stack, 'SpMatcapEnable'))
+    a['pSpEnableEyesMatcap'] = bpy.props.BoolProperty(name='启用眼球 Matcap', description='SpEnableEyesMatcap', default=False, update=kit.writer(stack, 'SpEnableEyesMatcap'))
+    a['pSpUseParallax'] = bpy.props.BoolProperty(name='启用视差', description='SpUseParallax', default=False, update=kit.writer(stack, 'SpUseParallax'))
+    a['pSpUseParallaxMap'] = bpy.props.BoolProperty(name='启用视差贴图', description='SpUseParallaxMap', default=False, update=kit.writer(stack, 'SpUseParallaxMap'))
+    a['pSpInvertParallaxStrength'] = bpy.props.FloatProperty(name='反向视差强度', description='SpInvertParallaxStrength', default=0.0, update=kit.writer(stack, 'SpInvertParallaxStrength'))
+    a['pSpMatcapRoughness'] = bpy.props.FloatProperty(name='Matcap 粗糙度倍率', description='SpMatcapRoughness', default=1.0, update=kit.writer(stack, 'SpMatcapRoughness'))
+    a['pSpEnableDirIridBaseCol'] = bpy.props.BoolProperty(name='启用定向虹彩底色', description='SpEnableDirIridBaseCol', default=False, update=kit.writer(stack, 'SpEnableDirIridBaseCol'))
+    a['pSpDirIridRampPos'] = bpy.props.FloatProperty(name='定向虹彩渐变位置', description='SpDirIridRampPos', default=0.5, update=kit.writer(stack, 'SpDirIridRampPos'))
+    a['pSpDirIridRampSmooth'] = bpy.props.FloatProperty(name='定向虹彩渐变柔度', description='SpDirIridRampSmooth', default=0.2, update=kit.writer(stack, 'SpDirIridRampSmooth'))
+    a['pSpVerticalRampEnable'] = bpy.props.BoolProperty(name='启用垂直渐变', description='SpVerticalRampEnable', default=False, update=kit.writer(stack, 'SpVerticalRampEnable'))
+    a['pSpVertRampUvScale'] = bpy.props.FloatProperty(name='垂直渐变缩放', description='SpVertRampUvScale', default=1.0, update=kit.writer(stack, 'SpVertRampUvScale'))
+    a['pSpVertRampShift'] = bpy.props.FloatProperty(name='垂直渐变偏移', description='SpVertRampShift', default=0.0, update=kit.writer(stack, 'SpVertRampShift'))
+    a['pSpVertRampDesat'] = bpy.props.FloatProperty(name='垂直渐变去饱和度', description='SpVertRampDesat', default=0.0, min=0.0, max=1.0, update=kit.writer(stack, 'SpVertRampDesat'))
     a['pSpMraMap'] = bpy.props.PointerProperty(type=bpy.types.Image, name='MRA 贴图 (R金/G粗/BAO/A发光)', description='SpMraMap', update=kit.image_writer(stack, 'SpMraMap'))
     a['pSpLbMaskMap'] = bpy.props.PointerProperty(type=bpy.types.Image, name='光照混合遮罩 (LBMask)', description='SpLbMaskMap', update=kit.image_writer(stack, 'SpLbMaskMap'))
     a['pSpAnisoMaskMap'] = bpy.props.PointerProperty(type=bpy.types.Image, name='各向异性遮罩', description='SpAnisoMaskMap', update=kit.image_writer(stack, 'SpAnisoMaskMap'))
@@ -1338,6 +1577,29 @@ def annotations(kit, stack):
     a['pSpFakeGlassTMap'] = bpy.props.PointerProperty(type=bpy.types.Image, name='假玻璃折射图 (T_Map)', description='SpFakeGlassTMap', update=kit.image_writer(stack, 'SpFakeGlassTMap'))
     a['pSpReactor2CentralTex'] = bpy.props.PointerProperty(type=bpy.types.Image, name='反应堆二型核心图 (Central)', description='SpReactor2CentralTex', update=kit.image_writer(stack, 'SpReactor2CentralTex'))
     a['pSpReactor2RefractMap'] = bpy.props.PointerProperty(type=bpy.types.Image, name='反应堆二型折射图 (RefractMap)', description='SpReactor2RefractMap', update=kit.image_writer(stack, 'SpReactor2RefractMap'))
+    a['pSpEmissiveFireMask'] = bpy.props.PointerProperty(type=bpy.types.Image, name='火焰自发光遮罩 (Emissive Fire Mask)', description='SpEmissiveFireMask', update=kit.image_writer(stack, 'SpEmissiveFireMask'))
+    a['pSpFireDistortionMap'] = bpy.props.PointerProperty(type=bpy.types.Image, name='火焰扭曲图 (Distortion Map)', description='SpFireDistortionMap', update=kit.image_writer(stack, 'SpFireDistortionMap'))
+    a['pSpIridescentRamp'] = bpy.props.PointerProperty(type=bpy.types.Image, name='头发虹彩渐变图 (Iridesecnet Ramp)', description='SpIridescentRamp', update=kit.image_writer(stack, 'SpIridescentRamp'))
+    a['pSpHairFireGradientMap'] = bpy.props.PointerProperty(type=bpy.types.Image, name='火焰发梢渐变图 (M_Gradient)', description='SpHairFireGradientMap', update=kit.image_writer(stack, 'SpHairFireGradientMap'))
+    a['pSpSpecDistortMask'] = bpy.props.PointerProperty(type=bpy.types.Image, name='皮肤高光扭曲遮罩 (Specular Distortion Mask)', description='SpSpecDistortMask', update=kit.image_writer(stack, 'SpSpecDistortMask'))
+    a['pSpBookIconMask'] = bpy.props.PointerProperty(type=bpy.types.Image, name='书页图标遮罩 (IconMask)', description='SpBookIconMask', update=kit.image_writer(stack, 'SpBookIconMask'))
+    a['pSpCrystalSparkleMap'] = bpy.props.PointerProperty(type=bpy.types.Image, name='宝石星芒图 (Crystal Sparkle Map)', description='SpCrystalSparkleMap', update=kit.image_writer(stack, 'SpCrystalSparkleMap'))
+    a['pSpGlitterMaskMap'] = bpy.props.PointerProperty(type=bpy.types.Image, name='闪粉遮罩 (Glitter Mask)', description='SpGlitterMaskMap', update=kit.image_writer(stack, 'SpGlitterMaskMap'))
+    a['pSpGlitterSpriteMap'] = bpy.props.PointerProperty(type=bpy.types.Image, name='闪粉贴图 (Glitter Map)', description='SpGlitterSpriteMap', update=kit.image_writer(stack, 'SpGlitterSpriteMap'))
+    a['pSpClearCoatMap'] = bpy.props.PointerProperty(type=bpy.types.Image, name='清漆贴图 (ClearCoat Map)', description='SpClearCoatMap', update=kit.image_writer(stack, 'SpClearCoatMap'))
+    a['pSpClearCoatMatcapMap'] = bpy.props.PointerProperty(type=bpy.types.Image, name='清漆反射 Matcap (ClearCoat Reflection MatcapMap)', description='SpClearCoatMatcapMap', update=kit.image_writer(stack, 'SpClearCoatMatcapMap'))
+    a['pSpIridNoiseMap'] = bpy.props.PointerProperty(type=bpy.types.Image, name='虹彩噪声图 (Iridescent Noise Map)', description='SpIridNoiseMap', update=kit.image_writer(stack, 'SpIridNoiseMap'))
+    a['pSpIridBaseRampMap'] = bpy.props.PointerProperty(type=bpy.types.Image, name='虹彩底色渐变图 (Iridescent Ramp Map)', description='SpIridBaseRampMap', update=kit.image_writer(stack, 'SpIridBaseRampMap'))
+    a['pSpIridBaseMaskMap'] = bpy.props.PointerProperty(type=bpy.types.Image, name='虹彩底色遮罩 (Iridescent Mask)', description='SpIridBaseMaskMap', update=kit.image_writer(stack, 'SpIridBaseMaskMap'))
+    a['pSpIridSpecRampMap'] = bpy.props.PointerProperty(type=bpy.types.Image, name='虹彩高光渐变图 (Iridescent Specular Ramp Map)', description='SpIridSpecRampMap', update=kit.image_writer(stack, 'SpIridSpecRampMap'))
+    a['pSpIridSpecMaskMap'] = bpy.props.PointerProperty(type=bpy.types.Image, name='虹彩高光遮罩 (Iridescent Specular Mask)', description='SpIridSpecMaskMap', update=kit.image_writer(stack, 'SpIridSpecMaskMap'))
+    a['pSpEmissiveFlowMap'] = bpy.props.PointerProperty(type=bpy.types.Image, name='自发光流图 (EmissiveTextureFlowMap)', description='SpEmissiveFlowMap', update=kit.image_writer(stack, 'SpEmissiveFlowMap'))
+    a['pSpFlowMapEmissiveColorMap'] = bpy.props.PointerProperty(type=bpy.types.Image, name='流图自发光色图 (FlowMapEmissiveColorMap)', description='SpFlowMapEmissiveColorMap', update=kit.image_writer(stack, 'SpFlowMapEmissiveColorMap'))
+    a['pSpParallaxMap'] = bpy.props.PointerProperty(type=bpy.types.Image, name='视差深度图 (Parallax Map)', description='SpParallaxMap', update=kit.image_writer(stack, 'SpParallaxMap'))
+    a['pSpEyesMatcapNormalMap'] = bpy.props.PointerProperty(type=bpy.types.Image, name='眼球 Matcap 法线图 (Eyes Matcap NormalMap)', description='SpEyesMatcapNormalMap', update=kit.image_writer(stack, 'SpEyesMatcapNormalMap'))
+    a['pSpDirIridRangeMap'] = bpy.props.PointerProperty(type=bpy.types.Image, name='定向虹彩范围图 (Range Map)', description='SpDirIridRangeMap', update=kit.image_writer(stack, 'SpDirIridRangeMap'))
+    a['pSpDirIridRampMap'] = bpy.props.PointerProperty(type=bpy.types.Image, name='定向虹彩渐变图 (Directional Iridesecnet Ramp)', description='SpDirIridRampMap', update=kit.image_writer(stack, 'SpDirIridRampMap'))
+    a['pSpVerticalRampMap'] = bpy.props.PointerProperty(type=bpy.types.Image, name='垂直渐变图 (Vertical Ramp Map)', description='SpVerticalRampMap', update=kit.image_writer(stack, 'SpVerticalRampMap'))
     a['p_BaseMap'] = bpy.props.PointerProperty(type=bpy.types.Image, name='Albedo', description='_BaseMap', update=kit.image_writer(stack, '_BaseMap'))
     a['t_BaseMap'] = bpy.props.FloatVectorProperty(name='平铺', size=2, default=(1.0, 1.0), update=kit.st_writer(stack, '_BaseMap'))
     a['o_BaseMap'] = bpy.props.FloatVectorProperty(name='偏移', size=2, default=(0.0, 0.0), update=kit.st_writer(stack, '_BaseMap'))
@@ -1346,6 +1608,30 @@ def annotations(kit, stack):
     a['p_RMOSMap'] = bpy.props.PointerProperty(type=bpy.types.Image, name='RMOS Map (R=Rough G=Metal B=Occ A=Spec)', description='_RMOSMap', update=kit.image_writer(stack, '_RMOSMap'))
     return a
 
+
+def draw_BookIcon(kit, layout, material, p):
+    root = layout
+    g0 = kit.group(root, p, '基础', '基础', 0, None, True)
+    if g0 is not None:
+        kit.texture(g0, p, 'pSpBookIconMask', '书页图标遮罩 (IconMask)', None, None)
+        kit.texture(g0, p, 'p_BaseMap', 'Albedo', 't_BaseMap', 'o_BaseMap')
+        kit.texture(g0, p, 'p_BumpMap', 'Normal Map', None, None)
+        kit.texture(g0, p, 'p_RMOSMap', 'RMOS Map (R=Rough G=Metal B=Occ A=Spec)', None, None)
+        kit.prop(g0, p, 'p_BaseColor', 'Color')
+        kit.prop(g0, p, 'p_BumpScale', 'Normal Scale')
+        kit.prop(g0, p, 'p_RoughnessIntensity', 'Roughness Intensity')
+        kit.prop(g0, p, 'p_MetallicIntensity', 'Metallic Intensity')
+        kit.prop(g0, p, 'p_SpecularIntensity', 'Specular Intensity')
+        kit.prop(g0, p, 'p_SurfaceType', 'Surface Type')
+        kit.prop(g0, p, 'p_UseRMOSMap', 'Use RMOS Map')
+        kit.prop(g0, p, 'p_UseBumpMap', 'Use Normal Map')
+        kit.prop(g0, p, 'pSpViewMinAmbientLuma', '最小环境亮度(View)')
+        kit.prop(g0, p, 'pSpViewMinRoughness', '最小粗糙度(View)')
+        kit.prop(g0, p, 'pSpViewShMaxLuma', 'SH 最大亮度(View)')
+        kit.prop(g0, p, 'pSpViewShMinLuma', 'SH 最小压缩阈值(View)')
+        kit.prop(g0, p, 'pSpOverrideLightDir', '覆写主光方向')
+        kit.prop(g0, p, 'pSpBookBaseColor', '书页底色')
+        kit.prop(g0, p, 'pSpBookDissolve', '书页图标溶解')
 
 def draw_CharacterGlass(kit, layout, material, p):
     root = layout
@@ -1405,6 +1691,28 @@ def draw_CharacterPBR(kit, layout, material, p):
         kit.texture(g0, p, 'pSpMraMap', 'MRA 贴图 (R金/G粗/BAO/A发光)', None, None)
         kit.texture(g0, p, 'pSpLbMaskMap', '光照混合遮罩 (LBMask)', None, None)
         kit.texture(g0, p, 'pSpAnisoMaskMap', '各向异性遮罩', None, None)
+        kit.texture(g0, p, 'pSpExpressionMaskMap', '面部表情遮罩 (ExpressionMask)', None, None)
+        kit.texture(g0, p, 'pSpMatcapMap', 'Matcap 反射图', None, None)
+        kit.texture(g0, p, 'pSpCrystalMask', '水晶分区遮罩 (Crystal Mask)', None, None)
+        kit.texture(g0, p, 'pSpEmissiveFireMask', '火焰自发光遮罩 (Emissive Fire Mask)', None, None)
+        kit.texture(g0, p, 'pSpFireDistortionMap', '火焰扭曲图 (Distortion Map)', None, None)
+        kit.texture(g0, p, 'pSpCrystalSparkleMap', '宝石星芒图 (Crystal Sparkle Map)', None, None)
+        kit.texture(g0, p, 'pSpGlitterMaskMap', '闪粉遮罩 (Glitter Mask)', None, None)
+        kit.texture(g0, p, 'pSpGlitterSpriteMap', '闪粉贴图 (Glitter Map)', None, None)
+        kit.texture(g0, p, 'pSpClearCoatMap', '清漆贴图 (ClearCoat Map)', None, None)
+        kit.texture(g0, p, 'pSpClearCoatMatcapMap', '清漆反射 Matcap (ClearCoat Reflection MatcapMap)', None, None)
+        kit.texture(g0, p, 'pSpIridNoiseMap', '虹彩噪声图 (Iridescent Noise Map)', None, None)
+        kit.texture(g0, p, 'pSpIridBaseRampMap', '虹彩底色渐变图 (Iridescent Ramp Map)', None, None)
+        kit.texture(g0, p, 'pSpIridBaseMaskMap', '虹彩底色遮罩 (Iridescent Mask)', None, None)
+        kit.texture(g0, p, 'pSpIridSpecRampMap', '虹彩高光渐变图 (Iridescent Specular Ramp Map)', None, None)
+        kit.texture(g0, p, 'pSpIridSpecMaskMap', '虹彩高光遮罩 (Iridescent Specular Mask)', None, None)
+        kit.texture(g0, p, 'pSpEmissiveFlowMap', '自发光流图 (EmissiveTextureFlowMap)', None, None)
+        kit.texture(g0, p, 'pSpFlowMapEmissiveColorMap', '流图自发光色图 (FlowMapEmissiveColorMap)', None, None)
+        kit.texture(g0, p, 'pSpParallaxMap', '视差深度图 (Parallax Map)', None, None)
+        kit.texture(g0, p, 'pSpEyesMatcapNormalMap', '眼球 Matcap 法线图 (Eyes Matcap NormalMap)', None, None)
+        kit.texture(g0, p, 'pSpDirIridRangeMap', '定向虹彩范围图 (Range Map)', None, None)
+        kit.texture(g0, p, 'pSpDirIridRampMap', '定向虹彩渐变图 (Directional Iridesecnet Ramp)', None, None)
+        kit.texture(g0, p, 'pSpVerticalRampMap', '垂直渐变图 (Vertical Ramp Map)', None, None)
         kit.texture(g0, p, 'p_BaseMap', 'Albedo', 't_BaseMap', 'o_BaseMap')
         kit.texture(g0, p, 'p_BumpMap', 'Normal Map', None, None)
         kit.texture(g0, p, 'p_EmissionMap', 'Emission', None, None)
@@ -1430,9 +1738,12 @@ def draw_CharacterPBR(kit, layout, material, p):
         kit.prop(g0, p, 'pSpViewShMinLuma', 'SH 最小压缩阈值(View)')
         kit.prop(g0, p, 'pSpTwoSided', '双面开关')
         kit.prop(g0, p, 'pSpOpacityMaskedValue', '遮罩不透明度')
+        kit.prop(g0, p, 'pSpOpacityTranslucentValue', '半透不透明度')
         kit.prop(g0, p, 'pSpLightIntensity', '受光总强度')
         kit.prop(g0, p, 'pSpNormalIntensity', '法线强度')
+        kit.prop(g0, p, 'pSpHeadOriginHeight', '头部原点高度(m)')
         kit.prop(g0, p, 'pSpOverrideLightDir', '覆写主光方向')
+        kit.prop(g0, p, 'pSpAddSaturation', '附加饱和度')
         kit.prop(g0, p, 'pSpMetallicMin', '金属度下限')
         kit.prop(g0, p, 'pSpMetallicMax', '金属度上限')
         kit.prop(g0, p, 'pSpRoughnessMin', '粗糙度下限')
@@ -1481,6 +1792,33 @@ def draw_CharacterPBR(kit, layout, material, p):
         kit.prop(g0, p, 'pSpRimFadeStart', '边缘光距离衰减起点')
         kit.prop(g0, p, 'pSpRimFadeSpeed', '边缘光距离衰减速率')
         kit.prop(g0, p, 'pSpRimFadeInt', '边缘光距离衰减终值')
+        kit.prop(g0, p, 'pSpScatterStrength', '散射强度')
+        kit.prop(g0, p, 'pSpExpr1Str', '表情层 1 强度')
+        kit.prop(g0, p, 'pSpExpr2Str', '表情层 2 强度')
+        kit.prop(g0, p, 'pSpExpr3Str', '表情层 3 强度')
+        kit.prop(g0, p, 'pSpExpr4Str', '表情层 4 强度')
+        kit.prop(g0, p, 'pSpExpr1Col', '表情层 1 色')
+        kit.prop(g0, p, 'pSpExpr2Col', '表情层 2 色')
+        kit.prop(g0, p, 'pSpExpr3Col', '表情层 3 色')
+        kit.prop(g0, p, 'pSpExpr4Col', '表情层 4 色')
+        kit.prop(g0, p, 'pSpParallaxStrength', '视差强度')
+        kit.prop(g0, p, 'pSpMatcapIntShade', 'Matcap 暗部强度')
+        kit.prop(g0, p, 'pSpMatcapIntLight', 'Matcap 亮部强度')
+        kit.prop(g0, p, 'pSpMatcapColor', 'Matcap 色')
+        kit.prop(g0, p, 'pSpRefrThickMin', '折射厚度下限')
+        kit.prop(g0, p, 'pSpRefrThickMax', '折射厚度上限')
+        kit.prop(g0, p, 'pSpGlitterScale', '胶体闪粉尺寸')
+        kit.prop(g0, p, 'pSpGlitterStr', '胶体闪粉强度')
+        kit.prop(g0, p, 'pSpGlitterTO', '闪粉 UV 平铺偏移')
+        kit.prop(g0, p, 'pSpGlitterCamSpd', '闪粉视角速度')
+        kit.prop(g0, p, 'pSpGlitterSpd', '闪粉速度')
+        kit.prop(g0, p, 'pSpGlitterMask', '闪粉遮罩阈值')
+        kit.prop(g0, p, 'pSpGlitterSmooth', '闪粉柔度')
+        kit.prop(g0, p, 'pSpGlitterSeed', '闪粉种子')
+        kit.prop(g0, p, 'pSpGlitterHlStr', '闪粉高光强度')
+        kit.prop(g0, p, 'pSpGlitterCol1', '闪粉色 1')
+        kit.prop(g0, p, 'pSpGlitterHueShift', '闪粉色相偏移')
+        kit.prop(g0, p, 'pSpGlassMatcapScale', '玻璃 Matcap 缩放')
         kit.prop(g0, p, 'pSpOutlineZIntensity', '描边 Z 轴推远强度')
         kit.prop(g0, p, 'pSpOutlineZBias', '描边 Z 轴偏置')
         kit.prop(g0, p, 'pSpOutlineNearMinWidth', '描边近距最小宽')
@@ -1495,6 +1833,86 @@ def draw_CharacterPBR(kit, layout, material, p):
         kit.prop(g0, p, 'pSpOutlineShadeBrighten', '描边暗部明度')
         kit.prop(g0, p, 'pSpOutlineLightSat', '描边亮部饱和度')
         kit.prop(g0, p, 'pSpOutlineShadeSat', '描边暗部饱和度')
+        kit.prop(g0, p, 'pSpReactorRefrNormStr', '折射法线强度')
+        kit.prop(g0, p, 'pSpReactorRefrSlowDown', '折射减速系数')
+        kit.prop(g0, p, 'pSpReactorRefrStr', '折射强度')
+        kit.prop(g0, p, 'pSpReactorRefrW', '折射边界宽')
+        kit.prop(g0, p, 'pSpReactorRefrSm', '折射边界柔度')
+        kit.prop(g0, p, 'pSpEnableEmissiveFire', '启用火焰自发光')
+        kit.prop(g0, p, 'pSpFireTilingSpeed', '火焰平铺与流速')
+        kit.prop(g0, p, 'pSpFireDistortTilingSpeed', '火焰扭曲平铺与流速')
+        kit.prop(g0, p, 'pSpFireDistortXStr', '火焰扭曲 X 强度')
+        kit.prop(g0, p, 'pSpFireDistortYStr', '火焰扭曲 Y 强度')
+        kit.prop(g0, p, 'pSpFireRotator', '火焰旋转角')
+        kit.prop(g0, p, 'pSpFireTransformSpeed', '火焰演进速度')
+        kit.prop(g0, p, 'pSpEmissiveFireRange', '火焰范围阈值')
+        kit.prop(g0, p, 'pSpFireStrLight', '火焰亮部强度')
+        kit.prop(g0, p, 'pSpFireStrShade', '火焰暗部强度')
+        kit.prop(g0, p, 'pSpFireColor1', '火焰色 1')
+        kit.prop(g0, p, 'pSpFireColor2', '火焰色 2')
+        kit.prop(g0, p, 'pSpFireColor3', '火焰色 3')
+        kit.prop(g0, p, 'pSpEnableCharacterGems', '启用宝石折射')
+        kit.prop(g0, p, 'pSpGemRefrMip', '宝石折射 Mip')
+        kit.prop(g0, p, 'pSpGemSparkleUvTO', '宝石星芒 UV 平铺偏移')
+        kit.prop(g0, p, 'pSpGemTransmissionStr', '宝石透射补光强度')
+        kit.prop(g0, p, 'pSpGemScatterUvTO', '宝石散射 UV 平铺偏移')
+        kit.prop(g0, p, 'pSpGemScatterParallaxStr', '宝石散射视差强度')
+        kit.prop(g0, p, 'pSpGemScatterDistortNorm', '宝石散射法线扭曲')
+        kit.prop(g0, p, 'pSpGemStrRangeW', '宝石强度范围宽度')
+        kit.prop(g0, p, 'pSpGemStrRangeSm', '宝石强度范围柔度')
+        kit.prop(g0, p, 'pSpGemCenterStr', '宝石中心强度')
+        kit.prop(g0, p, 'pSpGemEdgeStr', '宝石边缘强度')
+        kit.prop(g0, p, 'pSpEnableGlitter', '启用闪粉')
+        kit.prop(g0, p, 'pSpEnableGlitterMap', '启用闪粉贴图')
+        kit.prop(g0, p, 'pSpGlitterNormStr', '闪粉法线强度')
+        kit.prop(g0, p, 'pSpClearCoatEnable', '启用清漆层')
+        kit.prop(g0, p, 'pSpCcNormInt', '清漆法线强度')
+        kit.prop(g0, p, 'pSpCcOccNormStr', '清漆遮蔽法线强度')
+        kit.prop(g0, p, 'pSpCcOccWidth', '清漆遮蔽宽度')
+        kit.prop(g0, p, 'pSpCcOccSmooth', '清漆遮蔽柔度')
+        kit.prop(g0, p, 'pSpCcOccStr', '清漆遮蔽强度')
+        kit.prop(g0, p, 'pSpCcRoughMin', '清漆粗糙度下限')
+        kit.prop(g0, p, 'pSpCcRoughMax', '清漆粗糙度上限')
+        kit.prop(g0, p, 'pSpCcThickness', '清漆厚度')
+        kit.prop(g0, p, 'pSpCcTintColor', '清漆染色')
+        kit.prop(g0, p, 'pSpCcMatcapScale', '清漆 Matcap 缩放')
+        kit.prop(g0, p, 'pSpCcMatcapLight', '清漆亮部 Matcap 强度')
+        kit.prop(g0, p, 'pSpCcMatcapShade', '清漆暗部 Matcap 强度')
+        kit.prop(g0, p, 'pSpCcReflEdgeRange', '清漆边缘反射范围')
+        kit.prop(g0, p, 'pSpCcReflEdgeMipOff', '清漆边缘 Mip 偏移')
+        kit.prop(g0, p, 'pSpCcReflEdgeInt', '清漆边缘反射强度')
+        kit.prop(g0, p, 'pSpEnableIridBaseCol', '启用虹彩底色')
+        kit.prop(g0, p, 'pSpIridNoiseTO', '虹彩噪声平铺偏移')
+        kit.prop(g0, p, 'pSpIridThickMin', '虹彩薄膜厚度下限')
+        kit.prop(g0, p, 'pSpIridThickMax', '虹彩薄膜厚度上限')
+        kit.prop(g0, p, 'pSpIridRampRange', '虹彩渐变范围')
+        kit.prop(g0, p, 'pSpIridRampOffset', '虹彩渐变偏移')
+        kit.prop(g0, p, 'pSpIridAddMode', '虹彩叠加模式')
+        kit.prop(g0, p, 'pSpEnableIridSpecCol', '启用虹彩高光色')
+        kit.prop(g0, p, 'pSpIridSpecRampRange', '虹彩高光渐变范围')
+        kit.prop(g0, p, 'pSpIridSpecRampOffset', '虹彩高光渐变偏移')
+        kit.prop(g0, p, 'pSpIsTranslucentMaterial', '半透材质开关')
+        kit.prop(g0, p, 'pSpEnableFlowMapEmissive', '启用流图自发光')
+        kit.prop(g0, p, 'pSpFlowMapSpeed', '流图流速')
+        kit.prop(g0, p, 'pSpFlowMapStrength', '流图强度')
+        kit.prop(g0, p, 'pSpFlowMapEmIntLight', '流图亮部自发光强度')
+        kit.prop(g0, p, 'pSpFlowMapEmIntShade', '流图暗部自发光强度')
+        kit.prop(g0, p, 'pSpRimLightEnable', '启用角色边缘光')
+        kit.prop(g0, p, 'pSpUseExpressions', '启用表情层')
+        kit.prop(g0, p, 'pSpExpressionMode', '表情混合模式')
+        kit.prop(g0, p, 'pSpMatcapEnable', '启用 Matcap')
+        kit.prop(g0, p, 'pSpEnableEyesMatcap', '启用眼球 Matcap')
+        kit.prop(g0, p, 'pSpUseParallax', '启用视差')
+        kit.prop(g0, p, 'pSpUseParallaxMap', '启用视差贴图')
+        kit.prop(g0, p, 'pSpInvertParallaxStrength', '反向视差强度')
+        kit.prop(g0, p, 'pSpMatcapRoughness', 'Matcap 粗糙度倍率')
+        kit.prop(g0, p, 'pSpEnableDirIridBaseCol', '启用定向虹彩底色')
+        kit.prop(g0, p, 'pSpDirIridRampPos', '定向虹彩渐变位置')
+        kit.prop(g0, p, 'pSpDirIridRampSmooth', '定向虹彩渐变柔度')
+        kit.prop(g0, p, 'pSpVerticalRampEnable', '启用垂直渐变')
+        kit.prop(g0, p, 'pSpVertRampUvScale', '垂直渐变缩放')
+        kit.prop(g0, p, 'pSpVertRampShift', '垂直渐变偏移')
+        kit.prop(g0, p, 'pSpVertRampDesat', '垂直渐变去饱和度')
 
 def draw_Colloid(kit, layout, material, p):
     root = layout
@@ -1566,6 +1984,9 @@ def draw_Colloid(kit, layout, material, p):
         kit.prop(g0, p, 'pSpFlareRandMask', '星芒随机遮罩')
         kit.prop(g0, p, 'pSpTubeOpacity', '胶体管不透明度')
         kit.prop(g0, p, 'pSpUpToMidMaskOpacity', '胶体中上遮罩不透明度')
+        kit.prop(g0, p, 'pSpColloidNoiseSpeed', '胶体噪声流速')
+        kit.prop(g0, p, 'pSpColloidDistTfSpeed', '胶体扭曲演进速度')
+        kit.prop(g0, p, 'pSpFlareSpeed', '星芒闪烁速度')
 
 def draw_CrystalShoes(kit, layout, material, p):
     root = layout
@@ -2165,6 +2586,8 @@ def draw_Hair(kit, layout, material, p):
         kit.texture(g0, p, 'pSpHairPromotionMask', '头发分区遮罩 (PromotionMask)', None, None)
         kit.texture(g0, p, 'pSpHairLinesMap', '发丝线条图 (Lines_Map)', None, None)
         kit.texture(g0, p, 'pSpHairJitterMap', '头发抖动法线图 (T_Jitter_Combined_N)', None, None)
+        kit.texture(g0, p, 'pSpIridescentRamp', '头发虹彩渐变图 (Iridesecnet Ramp)', None, None)
+        kit.texture(g0, p, 'pSpHairFireGradientMap', '火焰发梢渐变图 (M_Gradient)', None, None)
         kit.texture(g0, p, 'p_BaseMap', 'Albedo', 't_BaseMap', 'o_BaseMap')
         kit.texture(g0, p, 'p_BumpMap', 'Normal Map', None, None)
         kit.texture(g0, p, 'p_RMOSMap', 'RMOS Map (R=Rough G=Metal B=Occ A=Spec)', None, None)
@@ -2318,6 +2741,34 @@ def draw_Hair(kit, layout, material, p):
         kit.prop(g0, p, 'pSpOutlineShadeBrighten', '描边暗部明度')
         kit.prop(g0, p, 'pSpOutlineLightSat', '描边亮部饱和度')
         kit.prop(g0, p, 'pSpOutlineShadeSat', '描边暗部饱和度')
+        kit.prop(g0, p, 'pSpFireStage', '火焰阶段')
+        kit.prop(g0, p, 'pSpR2Offset', '二型主 UV 偏移')
+        kit.prop(g0, p, 'pSpEnableBicolorMode', '启用双色头发')
+        kit.prop(g0, p, 'pSpBkColorBicolor', '双色底高光色')
+        kit.prop(g0, p, 'pSpBkBlendModeBicolor', '双色底高光混合模式')
+        kit.prop(g0, p, 'pSpK1EdgeColorBicolor', '双色 K1 边缘色')
+        kit.prop(g0, p, 'pSpK1EdgeShdBrightenBicolor', '双色 K1 暗部边缘提亮')
+        kit.prop(g0, p, 'pSpK1InnerColorBicolor', '双色 K1 内芯色')
+        kit.prop(g0, p, 'pSpK2ColorBicolor', '双色 K2 颜色')
+        kit.prop(g0, p, 'pSpLinesColorBicolor', '双色发丝线条色')
+        kit.prop(g0, p, 'pSpCenterBrightenShdStrBicolor', '双色中心暗部提亮')
+        kit.prop(g0, p, 'pSpEnableIridescentHair', '启用虹彩头发')
+        kit.prop(g0, p, 'pSpIridLightInt', '虹彩亮部强度')
+        kit.prop(g0, p, 'pSpIridShadeInt', '虹彩暗部强度')
+        kit.prop(g0, p, 'pSpIridWorldPosStr', '虹彩世界坐标强度')
+        kit.prop(g0, p, 'pSpIridNormStr', '虹彩法线贴图强度')
+        kit.prop(g0, p, 'pSpIridViewDirStr', '虹彩视线方向强度')
+        kit.prop(g0, p, 'pSpIridModelDirStr', '虹彩模型方向强度')
+        kit.prop(g0, p, 'pSpIridTiling', '虹彩渐变平铺')
+        kit.prop(g0, p, 'pSpEnableIridescentSpec', '启用虹彩高光')
+        kit.prop(g0, p, 'pSpIridSpecColor1', '虹彩高光色 1')
+        kit.prop(g0, p, 'pSpIridSpecColor2', '虹彩高光色 2')
+        kit.prop(g0, p, 'pSpIridSpecRange', '虹彩高光范围')
+        kit.prop(g0, p, 'pSpIridSpecSmooth', '虹彩高光柔度')
+        kit.prop(g0, p, 'pSpIsAshleyHair', '启用火焰发梢')
+        kit.prop(g0, p, 'pSpHairFireEmissive', '火焰发梢自发光倍率')
+        kit.prop(g0, p, 'pSpCustomMiddleEmissiveColor', '火焰发梢中段自发光色')
+        kit.prop(g0, p, 'pSpCustomThirdEmissiveColor', '火焰发梢末段自发光色')
 
 def draw_HairFireLarge(kit, layout, material, p):
     root = layout
@@ -2438,6 +2889,7 @@ def draw_IrisRing(kit, layout, material, p):
         kit.prop(g0, p, 'pSpOpacityTranslucentValue', '半透不透明度')
         kit.prop(g0, p, 'pSpLightIntensity', '受光总强度')
         kit.prop(g0, p, 'pSpDesaturation', '去饱和度')
+        kit.prop(g0, p, 'pSpEyeLashEnable', '启用睫毛半透混合')
 
 def draw_NewReactor(kit, layout, material, p):
     root = layout
@@ -2693,6 +3145,9 @@ def draw_Skin(kit, layout, material, p):
     if g0 is not None:
         kit.texture(g0, p, 'pSpLbMaskMap', '光照混合遮罩 (LBMask)', None, None)
         kit.texture(g0, p, 'pSpSkinMaskMap', '皮肤 MRA 遮罩', None, None)
+        kit.texture(g0, p, 'pSpEmissiveFireMask', '火焰自发光遮罩 (Emissive Fire Mask)', None, None)
+        kit.texture(g0, p, 'pSpFireDistortionMap', '火焰扭曲图 (Distortion Map)', None, None)
+        kit.texture(g0, p, 'pSpSpecDistortMask', '皮肤高光扭曲遮罩 (Specular Distortion Mask)', None, None)
         kit.texture(g0, p, 'p_BaseMap', 'Albedo', 't_BaseMap', 'o_BaseMap')
         kit.texture(g0, p, 'p_BumpMap', 'Normal Map', None, None)
         kit.texture(g0, p, 'p_RMOSMap', 'RMOS Map (R=Rough G=Metal B=Occ A=Spec)', None, None)
@@ -2759,6 +3214,7 @@ def draw_Skin(kit, layout, material, p):
         kit.prop(g0, p, 'pSpHeadAmendStrength', '间接光头部修正强度')
         kit.prop(g0, p, 'pSpHeadAmendFrontStart', '间接光头部修正前罩起点')
         kit.prop(g0, p, 'pSpHeadAmendFrontEnd', '间接光头部修正前罩终点')
+        kit.prop(g0, p, 'pSpColloidSpecWarp', '胶体高光切空间扭曲')
         kit.prop(g0, p, 'pSpOutlineZIntensity', '描边 Z 轴推远强度')
         kit.prop(g0, p, 'pSpOutlineZBias', '描边 Z 轴偏置')
         kit.prop(g0, p, 'pSpOutlineNearMinWidth', '描边近距最小宽')
@@ -2773,8 +3229,23 @@ def draw_Skin(kit, layout, material, p):
         kit.prop(g0, p, 'pSpOutlineShadeBrighten', '描边暗部明度')
         kit.prop(g0, p, 'pSpOutlineLightSat', '描边亮部饱和度')
         kit.prop(g0, p, 'pSpOutlineShadeSat', '描边暗部饱和度')
+        kit.prop(g0, p, 'pSpEnableEmissiveFire', '启用火焰自发光')
+        kit.prop(g0, p, 'pSpFireTilingSpeed', '火焰平铺与流速')
+        kit.prop(g0, p, 'pSpFireDistortTilingSpeed', '火焰扭曲平铺与流速')
+        kit.prop(g0, p, 'pSpFireDistortXStr', '火焰扭曲 X 强度')
+        kit.prop(g0, p, 'pSpFireDistortYStr', '火焰扭曲 Y 强度')
+        kit.prop(g0, p, 'pSpFireRotator', '火焰旋转角')
+        kit.prop(g0, p, 'pSpFireTransformSpeed', '火焰演进速度')
+        kit.prop(g0, p, 'pSpEmissiveFireRange', '火焰范围阈值')
+        kit.prop(g0, p, 'pSpFireStrLight', '火焰亮部强度')
+        kit.prop(g0, p, 'pSpFireStrShade', '火焰暗部强度')
+        kit.prop(g0, p, 'pSpFireColor1', '火焰色 1')
+        kit.prop(g0, p, 'pSpFireColor2', '火焰色 2')
+        kit.prop(g0, p, 'pSpFireColor3', '火焰色 3')
+        kit.prop(g0, p, 'pSpEnableSpecDistort', '启用皮肤高光扭曲')
 
 DRAW = {
+    'BookIcon': draw_BookIcon,
     'CharacterGlass': draw_CharacterGlass,
     'CharacterPBR': draw_CharacterPBR,
     'Colloid': draw_Colloid,

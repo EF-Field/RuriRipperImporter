@@ -1,6 +1,6 @@
 """Ruri Blender 材质栈运行时(生成物,勿手改)。
 
-本平台产物同批同 stamp(e5fe9cf116c447da):每个生成栈一个 <栈名>.blend(模板节点组库,codegen 期
+本平台产物同批同 stamp(7b5e0e75c28972fd):每个生成栈一个 <栈名>.blend(模板节点组库,codegen 期
 headless 物化),外加包清单 RuriManifest.json(管线映射 pipeline + 全部栈清单 stacks;导入时把
 stacks 载入为 MANIFESTS,每条自带它的 blend 文件名与组名单),外加**全平台唯一的**本文件
 (平台 ruri_silverpalace 的包入口)—— 运行时。
@@ -502,6 +502,33 @@ class G:
         (0.7071, 0.7071, 0.35), (-0.7071, 0.7071, 0.35),
         (0.7071, -0.7071, 0.35), (-0.7071, -0.7071, 0.35),
     )
+
+    # 2D 显式 Mip 滤波核(中心 + 旋转 45° 的 4 邻域,半径单位 = 2^max(lod,0) - 1 个纹素):
+    # lod <= 0 时半径恒 0,全部 5 个抽样重合于原始 UV,归一化后精确退化为 0 级单次双线性。
+    MIP_2D_TAPS = (
+        (0.0, 0.0, 0.4),
+        (0.70710678, 0.70710678, 0.15),
+        (-0.70710678, 0.70710678, 0.15),
+        (0.70710678, -0.70710678, 0.15),
+        (-0.70710678, -0.70710678, 0.15),
+    )
+
+    def mip2d_uvs(self, uv, mip, extent):
+        """按显式 mip 级与纹素域尺寸 __size<槽> 生成 2D 预滤波抽样点 [(tap_uv, weight), ...]。"""
+        lod = self.math('MAXIMUM', mip, 0.0)
+        texel_radius = self.math('SUBTRACT', self.math('POWER', 2.0, lod), 1.0)
+        ex, ey, _ez = self.sep(extent)
+        rx = self.clampn(self.math('DIVIDE', texel_radius, self.math('MAXIMUM', ex, 1.0)), 0.0, 0.5)
+        ry = self.clampn(self.math('DIVIDE', texel_radius, self.math('MAXIMUM', ey, 1.0)), 0.0, 0.5)
+        taps = []
+        for ox, oy, weight in self.MIP_2D_TAPS:
+            if ox or oy:
+                delta = self.comb(self.math('MULTIPLY', rx, ox), self.math('MULTIPLY', ry, oy), 0.0)
+                tap_uv = self.vmath('ADD', uv, delta)
+            else:
+                tap_uv = uv
+            taps.append((tap_uv, weight))
+        return taps
 
     def _env_tap(self, image, projection, spec, strength, direction):
         if spec is not None:
@@ -2085,6 +2112,7 @@ class Stack:
         self.CULL_PROPERTY = cull.get('property') or ''
         self.CULL_FIXED = float(cull.get('fixed', 2.0))
         self.CULL_TWO_SIDED = cull.get('two_sided')
+        self.BLEND_MODE_OVERRIDE = manifest.get('blend_mode_override')
         self.STAMP = manifest['stamp']
         self.TEMPLATE_MAT = names['template_mat']
         self.VTX_MODIFIER = names['vtx_modifier']
@@ -2383,15 +2411,27 @@ class Stack:
                 node.inputs[axis].default_value = extent[axis]
         return node
 
-    def _sample(self, g, part, fetch, image, uv, images):
+    def _sample(self, g, part, fetch, image, uv, images, mip=None):
         """割点采样语义兑现:真源一次采样 = 一枚图节点(宿主每枚图节点各取样一次,见 _apply_sampler)。隐式形吃屏幕导数选 mip
-        (mip 交 EEVEE);显式 LOD 形只取 0 级,寻址与 0 级取样的坐标编码由 _apply_sampler 建在这枚节点的坐标口前,纹素域尺寸
-        随材质绑的真图写成常量(见 _texel_extent)。"""
+        (mip 交 EEVEE);显式 LOD 0 级形只取 0 级,寻址与 0 级取样的坐标编码由 _apply_sampler 建在这枚节点的坐标口前,纹素域尺寸
+        随材质绑的真图写成常量(见 _texel_extent);带非零显式 mip 的 2D 采样在数据平面按 __size<槽> 展开为 5-tap 0 级滤波核。"""
         if image is None:
             return None, None, None
         level_zero = not fetch['derivative_mip'] and bool(image.size[0]) and bool(image.size[1])
-        if level_zero:
-            self._texel_extent(g, part, fetch, image)
+        extent_node = self._texel_extent(g, part, fetch, image) if level_zero else None
+        if mip is not None and extent_node is not None:
+            color_total = None
+            alpha_total = None
+            anchor = None
+            for tap_uv, weight in g.mip2d_uvs(uv, mip, extent_node.outputs[0]):
+                nd = self._teximage(g, fetch, image, images, tap_uv, True)
+                if anchor is None:
+                    anchor = nd
+                c = g.vmath('SCALE', nd.outputs['Color'], s=weight)
+                a = g.math('MULTIPLY', nd.outputs['Alpha'], weight)
+                color_total = c if color_total is None else g.vmath('ADD', color_total, c)
+                alpha_total = a if alpha_total is None else g.math('ADD', alpha_total, a)
+            return color_total, alpha_total, anchor
         nd = self._teximage(g, fetch, image, images, uv, level_zero)
         return nd.outputs['Color'], nd.outputs['Alpha'], nd
 
@@ -2433,7 +2473,8 @@ class Stack:
             color, alpha = g.env_image(image, src.outputs[fetch['sock'] + '_dir'], mip)
             self._feed(g, heads, fetch['sock'], color, alpha)
             return None
-        color, alpha, anchor = self._sample(g, part, fetch, image, src.outputs[fetch['sock'] + '_uv'], images)
+        mip = src.outputs[fetch['sock'] + '_mip'] if fetch['mip'] else None
+        color, alpha, anchor = self._sample(g, part, fetch, image, src.outputs[fetch['sock'] + '_uv'], images, mip=mip)
         self._feed(g, heads, fetch['sock'], color, alpha)
         return anchor
 
@@ -2536,7 +2577,8 @@ class Stack:
                 color, alpha = g.env_image(image, src.outputs[f['sock'] + '_dir'], mip)
                 self._feed(g, heads_b, f['sock'], color, alpha)
                 continue
-            color, alpha, _anchor = self._sample(g, part, f, image, src.outputs[f['sock'] + '_uv'], images)
+            mip = src.outputs[f['sock'] + '_mip'] if f['mip'] else None
+            color, alpha, _anchor = self._sample(g, part, f, image, src.outputs[f['sock'] + '_uv'], images, mip=mip)
             self._feed(g, heads_b, f['sock'], color, alpha)
         for item, seat in zone['body_finals'].items():
             out = binsts[seat[0]].outputs.get('o_' + item)
@@ -3356,7 +3398,15 @@ class Stack:
         return int(round(float(stated)))
 
     def _record_blend(self, meta, floats, material):
-        """(源因子, 目标因子);part 没照抄真源的 Blend 行 = None(家族缺省)。"""
+        """(源因子, 目标因子);优先读配方声明的逐材质混合覆写属性(命中表项才覆写,未命中如 Opaque/Masked 回落到 part 声明),
+        part 没照抄真源的 Blend 行 = None(家族缺省)。"""
+        override = self.BLEND_MODE_OVERRIDE
+        if override:
+            stated = self._record_float(floats, override['property'])
+            if stated is not None:
+                mapped = override['modes'].get(str(int(round(float(stated)))))
+                if mapped is not None:
+                    return (int(mapped[0]), int(mapped[1]))
         words = meta.get('blend')
         if not words:
             return None
