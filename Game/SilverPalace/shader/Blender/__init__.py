@@ -1,6 +1,6 @@
 """Ruri Blender 材质栈运行时(生成物,勿手改)。
 
-本平台产物同批同 stamp(55769e7ac1e66e79):每个生成栈一个 <栈名>.blend(模板节点组库,codegen 期
+本平台产物同批同 stamp(699b8e1a545d1954):每个生成栈一个 <栈名>.blend(模板节点组库,codegen 期
 headless 物化),外加包清单 RuriManifest.json(管线映射 pipeline + 全部栈清单 stacks;导入时把
 stacks 载入为 MANIFESTS,每条自带它的 blend 文件名与组名单),外加**全平台唯一的**本文件
 (平台 ruri_silverpalace 的包入口)—— 运行时。
@@ -530,7 +530,7 @@ class G:
             taps.append((tap_uv, weight))
         return taps
 
-    def _env_tap(self, image, projection, spec, strength, direction):
+    def _env_tap(self, image, projection, spec, strength, direction, slot=None):
         if spec is not None:
             vector_type, location, rotation, scale = spec
             md = self._nd('ShaderNodeMapping')
@@ -541,6 +541,8 @@ class G:
             self._set(md.inputs['Vector'], direction)
             direction = md.outputs[0]
         nd = self._nd('ShaderNodeTexEnvironment')
+        if slot:
+            nd.label = slot
         nd.image = image
         nd.projection = projection
         nd.interpolation = 'Linear'
@@ -550,10 +552,10 @@ class G:
             color = self.vmath('SCALE', color, s=strength)
         return color
 
-    def env_image(self, image, direction, mip=None, spread=None):
+    def env_image(self, image, direction, mip=None, spread=None, slot=None):
         """锥形预滤波的等距环境采样(mip 按真源 mip↔粗糙度式反解;两者皆无 = 锐反射单抽样)。"""
         if mip is None and spread is None:
-            return (self._env_tap(image, 'EQUIRECTANGULAR', None, 1.0, direction), 1.0)
+            return (self._env_tap(image, 'EQUIRECTANGULAR', None, 1.0, direction, slot=slot), 1.0)
         if spread is None:
             roughness = self.math('POWER', 2.0, self.math('DIVIDE', self.math('SUBTRACT', mip, 5.0), 1.2))
             spread = self.math('MINIMUM', self.math('MULTIPLY', roughness, roughness), 1.0)
@@ -575,7 +577,7 @@ class G:
                                  self.vmath('ADD', direction, self.vmath('SCALE', offset, s=spread)))
             else:
                 tap = direction
-            sample = self._env_tap(image, 'EQUIRECTANGULAR', None, 1.0, tap)
+            sample = self._env_tap(image, 'EQUIRECTANGULAR', None, 1.0, tap, slot=slot)
             total = (self.vmath('SCALE', sample, s=weight) if total is None
                      else self.vmath('ADD', total, self.vmath('SCALE', sample, s=weight)))
             weight_sum += weight
@@ -667,7 +669,7 @@ def _image_nodes(tree, with_groups=False):
     """树里图节点(with_groups 时连同组实例)的快照。换图与换采样器会在图节点的坐标口前拆建寻址子图(_address),边走
     tree.nodes 边换,宿主的节点迭代器当场失效(pyrna_prop_collection_iter_next → NodeTree_nodes_next → rna_Node_refine
     访问违例);图节点与组实例自己从不被拆,所以先取它们的快照再逐个换。"""
-    kinds = ('TEX_IMAGE', 'GROUP') if with_groups else ('TEX_IMAGE',)
+    kinds = ('TEX_IMAGE', 'TEX_ENVIRONMENT', 'GROUP') if with_groups else ('TEX_IMAGE', 'TEX_ENVIRONMENT')
     return [node for node in tree.nodes if node.type in kinds]
 
 
@@ -676,16 +678,16 @@ def _swap_image(node, real, images):
     non_color = node.image is not None and node.image.colorspace_settings.name == 'Non-Color'
     node.image = real
     _set_colorspace(real, 'Non-Color' if non_color else 'sRGB')
-    if non_color:
+    if non_color and node.type != 'TEX_ENVIRONMENT':
         _fix_two_channel_layout(real)
-    if node.get(OWN_SAMPLER_KEY):
+    if node.type != 'TEX_ENVIRONMENT' and node.get(OWN_SAMPLER_KEY):
         _apply_own_sampler(node, _sampler_image(node, real, images))
 
 
 def _set_neutral_image(node, neutral, images):
     # 清空一格 = 回落到割点自己声明的中性图;色彩空间已随中性图的键定死,采样状态按它(没有陈述 = 缺省)。
     node.image = neutral
-    if node.get(OWN_SAMPLER_KEY):
+    if node.type != 'TEX_ENVIRONMENT' and node.get(OWN_SAMPLER_KEY):
         _apply_own_sampler(node, _sampler_image(node, neutral, images))
 
 
@@ -2477,7 +2479,8 @@ class Stack:
             if image is None:
                 return None
             mip = src.outputs[fetch['sock'] + '_mip'] if fetch['mip'] else None
-            color, alpha = g.env_image(image, src.outputs[fetch['sock'] + '_dir'], mip)
+            slot = fetch['slot'] if fetch['slot'] in self.TEXTURE_ROWS else None
+            color, alpha = g.env_image(image, src.outputs[fetch['sock'] + '_dir'], mip, slot=slot)
             self._feed(g, heads, fetch['sock'], color, alpha)
             return None
         mip = src.outputs[fetch['sock'] + '_mip'] if fetch['mip'] else None
@@ -2581,7 +2584,8 @@ class Stack:
                 if image is None:
                     continue
                 mip = src.outputs[f['sock'] + '_mip'] if f['mip'] else None
-                color, alpha = g.env_image(image, src.outputs[f['sock'] + '_dir'], mip)
+                slot = f['slot'] if f['slot'] in self.TEXTURE_ROWS else None
+                color, alpha = g.env_image(image, src.outputs[f['sock'] + '_dir'], mip, slot=slot)
                 self._feed(g, heads_b, f['sock'], color, alpha)
                 continue
             mip = src.outputs[f['sock'] + '_mip'] if f['mip'] else None
@@ -3271,7 +3275,8 @@ class Stack:
     def _template_images(self, part):
         """模板建满全部采样槽;没绑真图的槽 = 颜色 == 该割点 neutral 的 1x1 图
         (与直建路缺图语义逐位等价;占位图的槽语义中性不是一回事,拿错整脸黑,实锤)。"""
-        rows = [fetch for fetch in self._part_fetches(self.part(part)) if not fetch['env']]
+        rows = [fetch for fetch in self._part_fetches(self.part(part))
+                if not fetch['env'] or fetch['slot'] in self.TEXTURE_ROWS]
         out = {}
         for fetch in rows:
             if fetch['slot'] in out:
@@ -4529,7 +4534,7 @@ class Stack:
                     values[name] = self._authored(name, kind, vector)
             elif node.label == self.ST_NODE:
                 stmap = node
-            elif node.type == 'TEX_IMAGE':
+            elif node.type in ('TEX_IMAGE', 'TEX_ENVIRONMENT'):
                 slot = _slot_of(node.label or '')
                 if slot not in self.TEXTURE_ROWS or slot in swapped or slot in self.level_images:
                     continue
@@ -5229,7 +5234,7 @@ class Stack:
         if part not in self.m['parts']:
             return None
         for fetch in self._part_fetches(self.part(part)):
-            if fetch['slot'] == slot and not fetch['env']:
+            if fetch['slot'] == slot and (not fetch['env'] or slot in self.TEXTURE_ROWS):
                 return _neutral_image(fetch['neutral'], fetch['neutral_alpha'], fetch['non_color'])
         return None
 
@@ -5262,7 +5267,7 @@ class Stack:
             if tree is None or depth > 4 or tree.library is not None:
                 return
             for node in _image_nodes(tree, with_groups=True):
-                if node.type == 'TEX_IMAGE' and _slot_of(node.label or '') == name:
+                if node.type in ('TEX_IMAGE', 'TEX_ENVIRONMENT') and _slot_of(node.label or '') == name:
                     if target is not None:
                         _swap_image(node, target, bound)
                     elif neutral is not None:
@@ -5276,7 +5281,7 @@ class Stack:
         swapped = [0]
         if mat.node_tree is not None:
             for node in _image_nodes(mat.node_tree, with_groups=True):
-                if node.type == 'TEX_IMAGE' and _slot_of(node.label or '') == name:
+                if node.type in ('TEX_IMAGE', 'TEX_ENVIRONMENT') and _slot_of(node.label or '') == name:
                     if target is not None:
                         _swap_image(node, target, bound)
                         swapped[0] += 1
@@ -5292,7 +5297,7 @@ class Stack:
             ordered = self._panel_insts(mat)
             spec = self.part(part)
             for fetch in spec['fetches']:
-                if fetch['slot'] == name and not fetch['env']:
+                if fetch['slot'] == name and (not fetch['env'] or name in self.TEXTURE_ROWS):
                     self._wire_fetch(g, part, ordered, fetch, target, bound)
             for zone in spec['zones']:
                 zone_rows = [f for f in zone['fetches'] if f['slot'] == name and not f['env']]
@@ -5343,7 +5348,7 @@ class Stack:
         if mat.node_tree is None:
             return found
         for node in mat.node_tree.nodes:
-            if node.type != 'TEX_IMAGE':
+            if node.type not in ('TEX_IMAGE', 'TEX_ENVIRONMENT'):
                 continue
             img = node.image
             if img is not None and not img.get('ruri_placeholder'):

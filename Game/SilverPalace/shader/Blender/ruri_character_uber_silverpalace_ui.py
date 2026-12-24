@@ -809,6 +809,7 @@ NAMES = (
     'SpFireTex',
     'SpFakeGlassMra',
     'SpFakeGlassTMap',
+    'SpFakeGlassReflectionMap',
     'SpReactor2CentralTex',
     'SpReactor2RefractMap',
     'SpEmissiveFireMask',
@@ -1668,6 +1669,7 @@ def annotations(kit, stack):
     a['pSpFireTex'] = bpy.props.PointerProperty(type=bpy.types.Image, name='火焰轮廓图 (FireTex)', description='SpFireTex', update=kit.image_writer(stack, 'SpFireTex'))
     a['pSpFakeGlassMra'] = bpy.props.PointerProperty(type=bpy.types.Image, name='假玻璃 MRA 图 (MRA)', description='SpFakeGlassMra', update=kit.image_writer(stack, 'SpFakeGlassMra'))
     a['pSpFakeGlassTMap'] = bpy.props.PointerProperty(type=bpy.types.Image, name='假玻璃折射图 (T_Map)', description='SpFakeGlassTMap', update=kit.image_writer(stack, 'SpFakeGlassTMap'))
+    a['pSpFakeGlassReflectionMap'] = bpy.props.PointerProperty(type=bpy.types.Image, name='假玻璃反射立方体贴图 (ReflectionMap)', description='SpFakeGlassReflectionMap', update=kit.image_writer(stack, 'SpFakeGlassReflectionMap'))
     a['pSpReactor2CentralTex'] = bpy.props.PointerProperty(type=bpy.types.Image, name='反应堆二型核心图 (Central)', description='SpReactor2CentralTex', update=kit.image_writer(stack, 'SpReactor2CentralTex'))
     a['pSpReactor2RefractMap'] = bpy.props.PointerProperty(type=bpy.types.Image, name='反应堆二型折射图 (RefractMap)', description='SpReactor2RefractMap', update=kit.image_writer(stack, 'SpReactor2RefractMap'))
     a['pSpEmissiveFireMask'] = bpy.props.PointerProperty(type=bpy.types.Image, name='火焰自发光遮罩 (Emissive Fire Mask)', description='SpEmissiveFireMask', update=kit.image_writer(stack, 'SpEmissiveFireMask'))
@@ -2492,6 +2494,7 @@ def draw_FakeGlass(kit, layout, material, p):
         kit.texture(g0, p, 'pSpGlassNormalMap', '玻璃法线图 (Normal)', None, None)
         kit.texture(g0, p, 'pSpFakeGlassMra', '假玻璃 MRA 图 (MRA)', None, None)
         kit.texture(g0, p, 'pSpFakeGlassTMap', '假玻璃折射图 (T_Map)', None, None)
+        kit.texture(g0, p, 'pSpFakeGlassReflectionMap', '假玻璃反射立方体贴图 (ReflectionMap)', None, None)
         kit.texture(g0, p, 'p_BaseMap', 'Albedo', 't_BaseMap', 'o_BaseMap')
         kit.texture(g0, p, 'p_BumpMap', 'Normal Map', None, None)
         kit.texture(g0, p, 'p_RMOSMap', 'RMOS Map (R=Rough G=Metal B=Occ A=Spec)', None, None)
