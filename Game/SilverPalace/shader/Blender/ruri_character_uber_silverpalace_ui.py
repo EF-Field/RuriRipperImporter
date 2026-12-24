@@ -786,6 +786,8 @@ NAMES = (
     'SpFireDistortionMap',
     'SpIridescentRamp',
     'SpHairFireGradientMap',
+    'SpAshleyHairCrownLightMap',
+    'SpAshleyHairGradientMap',
     'SpSpecDistortMask',
     'SpBookIconMask',
     'SpCrystalSparkleMap',
@@ -1611,6 +1613,8 @@ def annotations(kit, stack):
     a['pSpFireDistortionMap'] = bpy.props.PointerProperty(type=bpy.types.Image, name='火焰扭曲图 (Distortion Map)', description='SpFireDistortionMap', update=kit.image_writer(stack, 'SpFireDistortionMap'))
     a['pSpIridescentRamp'] = bpy.props.PointerProperty(type=bpy.types.Image, name='头发虹彩渐变图 (Iridesecnet Ramp)', description='SpIridescentRamp', update=kit.image_writer(stack, 'SpIridescentRamp'))
     a['pSpHairFireGradientMap'] = bpy.props.PointerProperty(type=bpy.types.Image, name='火焰发梢渐变图 (M_Gradient)', description='SpHairFireGradientMap', update=kit.image_writer(stack, 'SpHairFireGradientMap'))
+    a['pSpAshleyHairCrownLightMap'] = bpy.props.PointerProperty(type=bpy.types.Image, name='火焰发冠发光图 (T_CrownLight)', description='SpAshleyHairCrownLightMap', update=kit.image_writer(stack, 'SpAshleyHairCrownLightMap'))
+    a['pSpAshleyHairGradientMap'] = bpy.props.PointerProperty(type=bpy.types.Image, name='火焰发丝自发光渐变图 (T_AshleyHairGradient)', description='SpAshleyHairGradientMap', update=kit.image_writer(stack, 'SpAshleyHairGradientMap'))
     a['pSpSpecDistortMask'] = bpy.props.PointerProperty(type=bpy.types.Image, name='皮肤高光扭曲遮罩 (Specular Distortion Mask)', description='SpSpecDistortMask', update=kit.image_writer(stack, 'SpSpecDistortMask'))
     a['pSpBookIconMask'] = bpy.props.PointerProperty(type=bpy.types.Image, name='书页图标遮罩 (IconMask)', description='SpBookIconMask', update=kit.image_writer(stack, 'SpBookIconMask'))
     a['pSpCrystalSparkleMap'] = bpy.props.PointerProperty(type=bpy.types.Image, name='宝石星芒图 (Crystal Sparkle Map)', description='SpCrystalSparkleMap', update=kit.image_writer(stack, 'SpCrystalSparkleMap'))
@@ -2672,6 +2676,8 @@ def draw_Hair(kit, layout, material, p):
         kit.texture(g0, p, 'pSpHairJitterMap', '头发抖动法线图 (T_Jitter_Combined_N)', None, None)
         kit.texture(g0, p, 'pSpIridescentRamp', '头发虹彩渐变图 (Iridesecnet Ramp)', None, None)
         kit.texture(g0, p, 'pSpHairFireGradientMap', '火焰发梢渐变图 (M_Gradient)', None, None)
+        kit.texture(g0, p, 'pSpAshleyHairCrownLightMap', '火焰发冠发光图 (T_CrownLight)', None, None)
+        kit.texture(g0, p, 'pSpAshleyHairGradientMap', '火焰发丝自发光渐变图 (T_AshleyHairGradient)', None, None)
         kit.texture(g0, p, 'p_BaseMap', 'Albedo', 't_BaseMap', 'o_BaseMap')
         kit.texture(g0, p, 'p_BumpMap', 'Normal Map', None, None)
         kit.texture(g0, p, 'p_RMOSMap', 'RMOS Map (R=Rough G=Metal B=Occ A=Spec)', None, None)
