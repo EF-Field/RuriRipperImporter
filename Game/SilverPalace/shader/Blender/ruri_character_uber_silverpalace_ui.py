@@ -2266,7 +2266,6 @@ def draw_Face(kit, layout, material, p):
         kit.prop(g0, p, 'pSpRimShadeInt', '边缘光暗部强度')
         kit.prop(g0, p, 'pSpRimBacklitInt', '边缘光背光强度')
         kit.prop(g0, p, 'pSpFresnelInt', '边缘光菲涅尔强度')
-        kit.prop(g0, p, 'pSpBodyFresnelNormInt', '躯干边缘光法线强度')
         kit.prop(g0, p, 'pSpRimFadeStart', '边缘光距离衰减起点')
         kit.prop(g0, p, 'pSpRimFadeSpeed', '边缘光距离衰减速率')
         kit.prop(g0, p, 'pSpRimFadeInt', '边缘光距离衰减终值')
