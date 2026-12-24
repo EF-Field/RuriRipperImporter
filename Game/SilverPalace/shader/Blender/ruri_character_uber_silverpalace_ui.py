@@ -738,6 +738,35 @@ NAMES = (
     'SpVertRampUvScale',
     'SpVertRampShift',
     'SpVertRampDesat',
+    'SpRainGlobalSwitch',
+    'SpRainGlobalWetness',
+    'SpRainyTier',
+    'SpDropsIndoorWetness',
+    'SpTrailsIndoorWetness',
+    'SpStainIndoorWetness',
+    'SpTrailSpeed',
+    'SpTrailSize',
+    'SpTrailSeed',
+    'SpTrailRandomMask',
+    'SpBendTrail',
+    'SpDropSeed',
+    'SpDropScale',
+    'SpDropSpeed',
+    'SpDropTillingOffset',
+    'SpDropDistortion',
+    'SpDropEdgeSmooth',
+    'SpDropRandomMask',
+    'SpDropMinScale',
+    'SpDripsTillingOffset',
+    'SpDripsSpeed',
+    'SpInkSaturate',
+    'SpTrailsInkStrength',
+    'SpDropsInkStrength',
+    'SpStainInkStrength',
+    'SpDripsInkStrength',
+    'SpRainyMatcapFresnelMask',
+    'SpRainMatcapIntensity',
+    'SpDropCrescentStrength',
     'SpMraMap',
     'SpLbMaskMap',
     'SpAnisoMaskMap',
@@ -807,6 +836,9 @@ NAMES = (
     'SpDirIridRangeMap',
     'SpDirIridRampMap',
     'SpVerticalRampMap',
+    'SpWetMaskMap',
+    'SpDripsTexMap',
+    'SpDropMatcapMap',
     '_BaseMap',
     '_BumpMap',
     '_EmissionMap',
@@ -1565,6 +1597,35 @@ def annotations(kit, stack):
     a['pSpVertRampUvScale'] = bpy.props.FloatProperty(name='垂直渐变缩放', description='SpVertRampUvScale', default=1.0, update=kit.writer(stack, 'SpVertRampUvScale'))
     a['pSpVertRampShift'] = bpy.props.FloatProperty(name='垂直渐变偏移', description='SpVertRampShift', default=0.0, update=kit.writer(stack, 'SpVertRampShift'))
     a['pSpVertRampDesat'] = bpy.props.FloatProperty(name='垂直渐变去饱和度', description='SpVertRampDesat', default=0.0, min=0.0, max=1.0, update=kit.writer(stack, 'SpVertRampDesat'))
+    a['pSpRainGlobalSwitch'] = bpy.props.BoolProperty(name='雨湿全局开关(MPC0)', description='SpRainGlobalSwitch', default=False, update=kit.writer(stack, 'SpRainGlobalSwitch'))
+    a['pSpRainGlobalWetness'] = bpy.props.FloatProperty(name='雨湿全局湿度(MPC0)', description='SpRainGlobalWetness', default=0.0, min=0.0, max=1.0, update=kit.writer(stack, 'SpRainGlobalWetness'))
+    a['pSpRainyTier'] = bpy.props.FloatProperty(name='雨湿分级(RainyTier)', description='SpRainyTier', default=0.0, update=kit.writer(stack, 'SpRainyTier'))
+    a['pSpDropsIndoorWetness'] = bpy.props.FloatProperty(name='水珠室内湿度', description='SpDropsIndoorWetness', default=1.0, min=0.0, max=1.0, update=kit.writer(stack, 'SpDropsIndoorWetness'))
+    a['pSpTrailsIndoorWetness'] = bpy.props.FloatProperty(name='水痕室内湿度', description='SpTrailsIndoorWetness', default=1.0, min=0.0, max=1.0, update=kit.writer(stack, 'SpTrailsIndoorWetness'))
+    a['pSpStainIndoorWetness'] = bpy.props.FloatProperty(name='浸润室内湿度', description='SpStainIndoorWetness', default=1.0, min=0.0, max=1.0, update=kit.writer(stack, 'SpStainIndoorWetness'))
+    a['pSpTrailSpeed'] = bpy.props.FloatProperty(name='水痕流速', description='SpTrailSpeed', default=0.5, update=kit.writer(stack, 'SpTrailSpeed'))
+    a['pSpTrailSize'] = bpy.props.FloatVectorProperty(name='水痕尺寸', description='SpTrailSize', size=4, default=(40.0, 20.0, 0.0, 1.0,), update=kit.writer(stack, 'SpTrailSize'))
+    a['pSpTrailSeed'] = bpy.props.FloatProperty(name='水痕种子', description='SpTrailSeed', default=0.0, update=kit.writer(stack, 'SpTrailSeed'))
+    a['pSpTrailRandomMask'] = bpy.props.FloatProperty(name='水痕随机遮罩', description='SpTrailRandomMask', default=0.0, min=0.0, max=1.0, update=kit.writer(stack, 'SpTrailRandomMask'))
+    a['pSpBendTrail'] = bpy.props.FloatProperty(name='水痕弯曲度', description='SpBendTrail', default=0.5, update=kit.writer(stack, 'SpBendTrail'))
+    a['pSpDropSeed'] = bpy.props.FloatProperty(name='水珠种子', description='SpDropSeed', default=0.0, update=kit.writer(stack, 'SpDropSeed'))
+    a['pSpDropScale'] = bpy.props.FloatProperty(name='水珠尺寸', description='SpDropScale', default=0.3, update=kit.writer(stack, 'SpDropScale'))
+    a['pSpDropSpeed'] = bpy.props.FloatProperty(name='水珠流速', description='SpDropSpeed', default=0.3, update=kit.writer(stack, 'SpDropSpeed'))
+    a['pSpDropTillingOffset'] = bpy.props.FloatVectorProperty(name='水珠平铺偏移', description='SpDropTillingOffset', size=4, default=(30.0, 20.0, 0.0, 0.0,), update=kit.writer(stack, 'SpDropTillingOffset'))
+    a['pSpDropDistortion'] = bpy.props.FloatProperty(name='水珠形变强度', description='SpDropDistortion', default=1.0, update=kit.writer(stack, 'SpDropDistortion'))
+    a['pSpDropEdgeSmooth'] = bpy.props.FloatProperty(name='水珠边缘柔度', description='SpDropEdgeSmooth', default=0.1, update=kit.writer(stack, 'SpDropEdgeSmooth'))
+    a['pSpDropRandomMask'] = bpy.props.FloatProperty(name='水珠随机遮罩', description='SpDropRandomMask', default=0.7, min=0.0, max=1.0, update=kit.writer(stack, 'SpDropRandomMask'))
+    a['pSpDropMinScale'] = bpy.props.FloatProperty(name='水珠最小尺寸', description='SpDropMinScale', default=0.0, update=kit.writer(stack, 'SpDropMinScale'))
+    a['pSpDripsTillingOffset'] = bpy.props.FloatVectorProperty(name='流挂平铺偏移', description='SpDripsTillingOffset', size=4, default=(1.0, 1.0, 0.0, 0.0,), update=kit.writer(stack, 'SpDripsTillingOffset'))
+    a['pSpDripsSpeed'] = bpy.props.FloatProperty(name='流挂流速', description='SpDripsSpeed', default=-0.15, update=kit.writer(stack, 'SpDripsSpeed'))
+    a['pSpInkSaturate'] = bpy.props.FloatProperty(name='浸润增饱和强度', description='SpInkSaturate', default=1.2, update=kit.writer(stack, 'SpInkSaturate'))
+    a['pSpTrailsInkStrength'] = bpy.props.FloatProperty(name='水痕浸润强度', description='SpTrailsInkStrength', default=0.1, update=kit.writer(stack, 'SpTrailsInkStrength'))
+    a['pSpDropsInkStrength'] = bpy.props.FloatProperty(name='水珠浸润强度', description='SpDropsInkStrength', default=0.1, update=kit.writer(stack, 'SpDropsInkStrength'))
+    a['pSpStainInkStrength'] = bpy.props.FloatProperty(name='浸润主压暗强度', description='SpStainInkStrength', default=0.645, update=kit.writer(stack, 'SpStainInkStrength'))
+    a['pSpDripsInkStrength'] = bpy.props.FloatProperty(name='流挂浸润强度', description='SpDripsInkStrength', default=0.1, update=kit.writer(stack, 'SpDripsInkStrength'))
+    a['pSpRainyMatcapFresnelMask'] = bpy.props.FloatProperty(name='雨湿 Matcap 菲涅尔遮罩', description='SpRainyMatcapFresnelMask', default=1.0, min=0.0, max=1.0, update=kit.writer(stack, 'SpRainyMatcapFresnelMask'))
+    a['pSpRainMatcapIntensity'] = bpy.props.FloatProperty(name='雨湿 Matcap 强度', description='SpRainMatcapIntensity', default=1.0, update=kit.writer(stack, 'SpRainMatcapIntensity'))
+    a['pSpDropCrescentStrength'] = bpy.props.FloatProperty(name='水珠月牙高光强度', description='SpDropCrescentStrength', default=1.0, update=kit.writer(stack, 'SpDropCrescentStrength'))
     a['pSpMraMap'] = bpy.props.PointerProperty(type=bpy.types.Image, name='MRA 贴图 (R金/G粗/BAO/A发光)', description='SpMraMap', update=kit.image_writer(stack, 'SpMraMap'))
     a['pSpLbMaskMap'] = bpy.props.PointerProperty(type=bpy.types.Image, name='光照混合遮罩 (LBMask)', description='SpLbMaskMap', update=kit.image_writer(stack, 'SpLbMaskMap'))
     a['pSpAnisoMaskMap'] = bpy.props.PointerProperty(type=bpy.types.Image, name='各向异性遮罩', description='SpAnisoMaskMap', update=kit.image_writer(stack, 'SpAnisoMaskMap'))
@@ -1634,6 +1695,9 @@ def annotations(kit, stack):
     a['pSpDirIridRangeMap'] = bpy.props.PointerProperty(type=bpy.types.Image, name='定向虹彩范围图 (Range Map)', description='SpDirIridRangeMap', update=kit.image_writer(stack, 'SpDirIridRangeMap'))
     a['pSpDirIridRampMap'] = bpy.props.PointerProperty(type=bpy.types.Image, name='定向虹彩渐变图 (Directional Iridesecnet Ramp)', description='SpDirIridRampMap', update=kit.image_writer(stack, 'SpDirIridRampMap'))
     a['pSpVerticalRampMap'] = bpy.props.PointerProperty(type=bpy.types.Image, name='垂直渐变图 (Vertical Ramp Map)', description='SpVerticalRampMap', update=kit.image_writer(stack, 'SpVerticalRampMap'))
+    a['pSpWetMaskMap'] = bpy.props.PointerProperty(type=bpy.types.Image, name='雨湿遮罩 (Wet Mask)', description='SpWetMaskMap', update=kit.image_writer(stack, 'SpWetMaskMap'))
+    a['pSpDripsTexMap'] = bpy.props.PointerProperty(type=bpy.types.Image, name='雨滴流挂图 (Drips Tex)', description='SpDripsTexMap', update=kit.image_writer(stack, 'SpDripsTexMap'))
+    a['pSpDropMatcapMap'] = bpy.props.PointerProperty(type=bpy.types.Image, name='水珠高光 Matcap (DropMatcap)', description='SpDropMatcapMap', update=kit.image_writer(stack, 'SpDropMatcapMap'))
     a['p_BaseMap'] = bpy.props.PointerProperty(type=bpy.types.Image, name='Albedo', description='_BaseMap', update=kit.image_writer(stack, '_BaseMap'))
     a['t_BaseMap'] = bpy.props.FloatVectorProperty(name='平铺', size=2, default=(1.0, 1.0), update=kit.st_writer(stack, '_BaseMap'))
     a['o_BaseMap'] = bpy.props.FloatVectorProperty(name='偏移', size=2, default=(0.0, 0.0), update=kit.st_writer(stack, '_BaseMap'))
@@ -1755,6 +1819,9 @@ def draw_CharacterPBR(kit, layout, material, p):
         kit.texture(g0, p, 'pSpDirIridRangeMap', '定向虹彩范围图 (Range Map)', None, None)
         kit.texture(g0, p, 'pSpDirIridRampMap', '定向虹彩渐变图 (Directional Iridesecnet Ramp)', None, None)
         kit.texture(g0, p, 'pSpVerticalRampMap', '垂直渐变图 (Vertical Ramp Map)', None, None)
+        kit.texture(g0, p, 'pSpWetMaskMap', '雨湿遮罩 (Wet Mask)', None, None)
+        kit.texture(g0, p, 'pSpDripsTexMap', '雨滴流挂图 (Drips Tex)', None, None)
+        kit.texture(g0, p, 'pSpDropMatcapMap', '水珠高光 Matcap (DropMatcap)', None, None)
         kit.texture(g0, p, 'p_BaseMap', 'Albedo', 't_BaseMap', 'o_BaseMap')
         kit.texture(g0, p, 'p_BumpMap', 'Normal Map', None, None)
         kit.texture(g0, p, 'p_RMOSMap', 'RMOS Map (R=Rough G=Metal B=Occ A=Spec)', None, None)
@@ -1963,6 +2030,34 @@ def draw_CharacterPBR(kit, layout, material, p):
         kit.prop(g0, p, 'pSpVertRampUvScale', '垂直渐变缩放')
         kit.prop(g0, p, 'pSpVertRampShift', '垂直渐变偏移')
         kit.prop(g0, p, 'pSpVertRampDesat', '垂直渐变去饱和度')
+        kit.prop(g0, p, 'pSpRainGlobalSwitch', '雨湿全局开关(MPC0)')
+        kit.prop(g0, p, 'pSpRainGlobalWetness', '雨湿全局湿度(MPC0)')
+        kit.prop(g0, p, 'pSpRainyTier', '雨湿分级(RainyTier)')
+        kit.prop(g0, p, 'pSpDropsIndoorWetness', '水珠室内湿度')
+        kit.prop(g0, p, 'pSpTrailsIndoorWetness', '水痕室内湿度')
+        kit.prop(g0, p, 'pSpStainIndoorWetness', '浸润室内湿度')
+        kit.prop(g0, p, 'pSpTrailSpeed', '水痕流速')
+        kit.prop(g0, p, 'pSpTrailSize', '水痕尺寸')
+        kit.prop(g0, p, 'pSpTrailSeed', '水痕种子')
+        kit.prop(g0, p, 'pSpTrailRandomMask', '水痕随机遮罩')
+        kit.prop(g0, p, 'pSpBendTrail', '水痕弯曲度')
+        kit.prop(g0, p, 'pSpDropSeed', '水珠种子')
+        kit.prop(g0, p, 'pSpDropScale', '水珠尺寸')
+        kit.prop(g0, p, 'pSpDropSpeed', '水珠流速')
+        kit.prop(g0, p, 'pSpDropTillingOffset', '水珠平铺偏移')
+        kit.prop(g0, p, 'pSpDropDistortion', '水珠形变强度')
+        kit.prop(g0, p, 'pSpDropEdgeSmooth', '水珠边缘柔度')
+        kit.prop(g0, p, 'pSpDropRandomMask', '水珠随机遮罩')
+        kit.prop(g0, p, 'pSpDropMinScale', '水珠最小尺寸')
+        kit.prop(g0, p, 'pSpDripsTillingOffset', '流挂平铺偏移')
+        kit.prop(g0, p, 'pSpDripsSpeed', '流挂流速')
+        kit.prop(g0, p, 'pSpInkSaturate', '浸润增饱和强度')
+        kit.prop(g0, p, 'pSpTrailsInkStrength', '水痕浸润强度')
+        kit.prop(g0, p, 'pSpDropsInkStrength', '水珠浸润强度')
+        kit.prop(g0, p, 'pSpStainInkStrength', '浸润主压暗强度')
+        kit.prop(g0, p, 'pSpDripsInkStrength', '流挂浸润强度')
+        kit.prop(g0, p, 'pSpRainyMatcapFresnelMask', '雨湿 Matcap 菲涅尔遮罩')
+        kit.prop(g0, p, 'pSpRainMatcapIntensity', '雨湿 Matcap 强度')
 
 def draw_Colloid(kit, layout, material, p):
     root = layout
@@ -3066,6 +3161,9 @@ def draw_Pantyhose(kit, layout, material, p):
         kit.texture(g0, p, 'pSpMraMap', 'MRA 贴图 (R金/G粗/BAO/A发光)', None, None)
         kit.texture(g0, p, 'pSpLbMaskMap', '光照混合遮罩 (LBMask)', None, None)
         kit.texture(g0, p, 'pSpDetailNormalMap', '丝袜细节法线图', None, None)
+        kit.texture(g0, p, 'pSpWetMaskMap', '雨湿遮罩 (Wet Mask)', None, None)
+        kit.texture(g0, p, 'pSpDripsTexMap', '雨滴流挂图 (Drips Tex)', None, None)
+        kit.texture(g0, p, 'pSpDropMatcapMap', '水珠高光 Matcap (DropMatcap)', None, None)
         kit.texture(g0, p, 'p_BaseMap', 'Albedo', 't_BaseMap', 'o_BaseMap')
         kit.texture(g0, p, 'p_BumpMap', 'Normal Map', None, None)
         kit.texture(g0, p, 'p_RMOSMap', 'RMOS Map (R=Rough G=Metal B=Occ A=Spec)', None, None)
@@ -3163,6 +3261,34 @@ def draw_Pantyhose(kit, layout, material, p):
         kit.prop(g0, p, 'pSpOutlineShadeBrighten', '描边暗部明度')
         kit.prop(g0, p, 'pSpOutlineLightSat', '描边亮部饱和度')
         kit.prop(g0, p, 'pSpOutlineShadeSat', '描边暗部饱和度')
+        kit.prop(g0, p, 'pSpRainGlobalSwitch', '雨湿全局开关(MPC0)')
+        kit.prop(g0, p, 'pSpRainGlobalWetness', '雨湿全局湿度(MPC0)')
+        kit.prop(g0, p, 'pSpRainyTier', '雨湿分级(RainyTier)')
+        kit.prop(g0, p, 'pSpDropsIndoorWetness', '水珠室内湿度')
+        kit.prop(g0, p, 'pSpTrailsIndoorWetness', '水痕室内湿度')
+        kit.prop(g0, p, 'pSpStainIndoorWetness', '浸润室内湿度')
+        kit.prop(g0, p, 'pSpTrailSpeed', '水痕流速')
+        kit.prop(g0, p, 'pSpTrailSize', '水痕尺寸')
+        kit.prop(g0, p, 'pSpTrailSeed', '水痕种子')
+        kit.prop(g0, p, 'pSpTrailRandomMask', '水痕随机遮罩')
+        kit.prop(g0, p, 'pSpBendTrail', '水痕弯曲度')
+        kit.prop(g0, p, 'pSpDropSeed', '水珠种子')
+        kit.prop(g0, p, 'pSpDropScale', '水珠尺寸')
+        kit.prop(g0, p, 'pSpDropSpeed', '水珠流速')
+        kit.prop(g0, p, 'pSpDropTillingOffset', '水珠平铺偏移')
+        kit.prop(g0, p, 'pSpDropDistortion', '水珠形变强度')
+        kit.prop(g0, p, 'pSpDropEdgeSmooth', '水珠边缘柔度')
+        kit.prop(g0, p, 'pSpDropRandomMask', '水珠随机遮罩')
+        kit.prop(g0, p, 'pSpDropMinScale', '水珠最小尺寸')
+        kit.prop(g0, p, 'pSpDripsTillingOffset', '流挂平铺偏移')
+        kit.prop(g0, p, 'pSpDripsSpeed', '流挂流速')
+        kit.prop(g0, p, 'pSpInkSaturate', '浸润增饱和强度')
+        kit.prop(g0, p, 'pSpTrailsInkStrength', '水痕浸润强度')
+        kit.prop(g0, p, 'pSpDropsInkStrength', '水珠浸润强度')
+        kit.prop(g0, p, 'pSpStainInkStrength', '浸润主压暗强度')
+        kit.prop(g0, p, 'pSpDripsInkStrength', '流挂浸润强度')
+        kit.prop(g0, p, 'pSpRainyMatcapFresnelMask', '雨湿 Matcap 菲涅尔遮罩')
+        kit.prop(g0, p, 'pSpRainMatcapIntensity', '雨湿 Matcap 强度')
 
 def draw_Reactor02(kit, layout, material, p):
     root = layout
@@ -3273,6 +3399,8 @@ def draw_Skin(kit, layout, material, p):
         kit.texture(g0, p, 'pSpEmissiveFireMask', '火焰自发光遮罩 (Emissive Fire Mask)', None, None)
         kit.texture(g0, p, 'pSpFireDistortionMap', '火焰扭曲图 (Distortion Map)', None, None)
         kit.texture(g0, p, 'pSpSpecDistortMask', '皮肤高光扭曲遮罩 (Specular Distortion Mask)', None, None)
+        kit.texture(g0, p, 'pSpWetMaskMap', '雨湿遮罩 (Wet Mask)', None, None)
+        kit.texture(g0, p, 'pSpDripsTexMap', '雨滴流挂图 (Drips Tex)', None, None)
         kit.texture(g0, p, 'p_BaseMap', 'Albedo', 't_BaseMap', 'o_BaseMap')
         kit.texture(g0, p, 'p_BumpMap', 'Normal Map', None, None)
         kit.texture(g0, p, 'p_RMOSMap', 'RMOS Map (R=Rough G=Metal B=Occ A=Spec)', None, None)
@@ -3377,6 +3505,33 @@ def draw_Skin(kit, layout, material, p):
         kit.prop(g0, p, 'pSpFireColor2', '火焰色 2')
         kit.prop(g0, p, 'pSpFireColor3', '火焰色 3')
         kit.prop(g0, p, 'pSpEnableSpecDistort', '启用皮肤高光扭曲')
+        kit.prop(g0, p, 'pSpRainGlobalSwitch', '雨湿全局开关(MPC0)')
+        kit.prop(g0, p, 'pSpRainGlobalWetness', '雨湿全局湿度(MPC0)')
+        kit.prop(g0, p, 'pSpRainyTier', '雨湿分级(RainyTier)')
+        kit.prop(g0, p, 'pSpDropsIndoorWetness', '水珠室内湿度')
+        kit.prop(g0, p, 'pSpTrailsIndoorWetness', '水痕室内湿度')
+        kit.prop(g0, p, 'pSpStainIndoorWetness', '浸润室内湿度')
+        kit.prop(g0, p, 'pSpTrailSpeed', '水痕流速')
+        kit.prop(g0, p, 'pSpTrailSize', '水痕尺寸')
+        kit.prop(g0, p, 'pSpTrailSeed', '水痕种子')
+        kit.prop(g0, p, 'pSpTrailRandomMask', '水痕随机遮罩')
+        kit.prop(g0, p, 'pSpBendTrail', '水痕弯曲度')
+        kit.prop(g0, p, 'pSpDropSeed', '水珠种子')
+        kit.prop(g0, p, 'pSpDropScale', '水珠尺寸')
+        kit.prop(g0, p, 'pSpDropSpeed', '水珠流速')
+        kit.prop(g0, p, 'pSpDropTillingOffset', '水珠平铺偏移')
+        kit.prop(g0, p, 'pSpDropDistortion', '水珠形变强度')
+        kit.prop(g0, p, 'pSpDropEdgeSmooth', '水珠边缘柔度')
+        kit.prop(g0, p, 'pSpDropRandomMask', '水珠随机遮罩')
+        kit.prop(g0, p, 'pSpDropMinScale', '水珠最小尺寸')
+        kit.prop(g0, p, 'pSpDripsTillingOffset', '流挂平铺偏移')
+        kit.prop(g0, p, 'pSpDripsSpeed', '流挂流速')
+        kit.prop(g0, p, 'pSpInkSaturate', '浸润增饱和强度')
+        kit.prop(g0, p, 'pSpTrailsInkStrength', '水痕浸润强度')
+        kit.prop(g0, p, 'pSpDropsInkStrength', '水珠浸润强度')
+        kit.prop(g0, p, 'pSpStainInkStrength', '浸润主压暗强度')
+        kit.prop(g0, p, 'pSpDripsInkStrength', '流挂浸润强度')
+        kit.prop(g0, p, 'pSpDropCrescentStrength', '水珠月牙高光强度')
 
 DRAW = {
     'BookIcon': draw_BookIcon,
