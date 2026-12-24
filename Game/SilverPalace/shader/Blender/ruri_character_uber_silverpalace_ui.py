@@ -90,6 +90,9 @@ NAMES = (
     'SpBloomStartingValue',
     'SpBloomStartingValueMax',
     'SpGlitterBloomValue',
+    'SpGlitterFadeStart',
+    'SpGlitterFadeSpeed',
+    'SpGlitterFadeInt',
     'SpBloomScale',
     'SpRimSat',
     'SpRimLightInt',
@@ -905,6 +908,9 @@ def annotations(kit, stack):
     a['pSpBloomStartingValue'] = bpy.props.FloatProperty(name='泛光近距乘子', description='SpBloomStartingValue', default=2.0, update=kit.writer(stack, 'SpBloomStartingValue'))
     a['pSpBloomStartingValueMax'] = bpy.props.FloatProperty(name='泛光远距乘子上限', description='SpBloomStartingValueMax', default=5.0, update=kit.writer(stack, 'SpBloomStartingValueMax'))
     a['pSpGlitterBloomValue'] = bpy.props.FloatProperty(name='闪粉泛光乘子', description='SpGlitterBloomValue', default=1.0, update=kit.writer(stack, 'SpGlitterBloomValue'))
+    a['pSpGlitterFadeStart'] = bpy.props.FloatProperty(name='闪粉泛光衰减起点', description='SpGlitterFadeStart', default=3.0, update=kit.writer(stack, 'SpGlitterFadeStart'))
+    a['pSpGlitterFadeSpeed'] = bpy.props.FloatProperty(name='闪粉泛光衰减速率', description='SpGlitterFadeSpeed', default=0.05, update=kit.writer(stack, 'SpGlitterFadeSpeed'))
+    a['pSpGlitterFadeInt'] = bpy.props.FloatProperty(name='闪粉泛光衰减强度', description='SpGlitterFadeInt', default=1.0, update=kit.writer(stack, 'SpGlitterFadeInt'))
     a['pSpBloomScale'] = bpy.props.FloatProperty(name='胶体泛光乘子', description='SpBloomScale', default=2.0, update=kit.writer(stack, 'SpBloomScale'))
     a['pSpRimSat'] = bpy.props.FloatProperty(name='边缘光饱和度', description='SpRimSat', default=0.7, update=kit.writer(stack, 'SpRimSat'))
     a['pSpRimLightInt'] = bpy.props.FloatProperty(name='边缘光受光强度', description='SpRimLightInt', default=0.5, update=kit.writer(stack, 'SpRimLightInt'))
@@ -1789,6 +1795,9 @@ def draw_CharacterPBR(kit, layout, material, p):
         kit.prop(g0, p, 'pSpBloomStartingValue', '泛光近距乘子')
         kit.prop(g0, p, 'pSpBloomStartingValueMax', '泛光远距乘子上限')
         kit.prop(g0, p, 'pSpGlitterBloomValue', '闪粉泛光乘子')
+        kit.prop(g0, p, 'pSpGlitterFadeStart', '闪粉泛光衰减起点')
+        kit.prop(g0, p, 'pSpGlitterFadeSpeed', '闪粉泛光衰减速率')
+        kit.prop(g0, p, 'pSpGlitterFadeInt', '闪粉泛光衰减强度')
         kit.prop(g0, p, 'pSpRimSat', '边缘光饱和度')
         kit.prop(g0, p, 'pSpRimLightInt', '边缘光受光强度')
         kit.prop(g0, p, 'pSpRimShadeInt', '边缘光暗部强度')
