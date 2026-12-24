@@ -1,6 +1,6 @@
 """Ruri Blender 材质栈运行时(生成物,勿手改)。
 
-本平台产物同批同 stamp(c302ce4d88d8a72c):每个生成栈一个 <栈名>.blend(模板节点组库,codegen 期
+本平台产物同批同 stamp(453f8a0dfc8e3ac3):每个生成栈一个 <栈名>.blend(模板节点组库,codegen 期
 headless 物化),外加包清单 RuriManifest.json(管线映射 pipeline + 全部栈清单 stacks;导入时把
 stacks 载入为 MANIFESTS,每条自带它的 blend 文件名与组名单),外加**全平台唯一的**本文件
 (平台 ruri_silverpalace 的包入口)—— 运行时。
@@ -1424,6 +1424,12 @@ def _cap_shadow_caster_pass(g, query, ctx):
     return {'': g._nd('ShaderNodeLightPath').outputs['Is Shadow Ray']}
 
 
+def _cap_object_bounds_uvw(g, query, ctx):
+    """物体本地包围盒归一化坐标 [0, 1]^3:Blender 原生 Texture Coordinate → Generated 即逐对象本地 AABB 归一化坐标。"""
+    _ = (query, ctx)
+    return {'': g.texco().outputs['Generated']}
+
+
 def _cap_additional_light_count(g, query, ctx):
     """附加光盏数:恒 1。宿主的光循环已经在逐灯转圈,内核的附加光循环因此只需要
     在**每一圈**里跑一次体 —— 那一圈的灯就是这一盏。盏数不接灯节点,循环结构才与灯无关。"""
@@ -1649,6 +1655,7 @@ CAP_BUILDERS = {
     'MainLight': _cap_main_light,
     'ShadowAttenuation': _cap_shadow_attenuation,
     'ShadowCasterPass': _cap_shadow_caster_pass,
+    'ObjectBoundsUvw': _cap_object_bounds_uvw,
     'AdditionalLightCount': _cap_additional_light_count,
     'AdditionalLight': _cap_additional_light,
     'PunctualLight': _cap_punctual_light,
