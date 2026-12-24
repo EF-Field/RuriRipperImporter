@@ -29,6 +29,8 @@ NAMES = (
     'SpViewShMinLuma',
     'SpViewShScale',
     'SpViewMatAoWeight',
+    'SpViewSsaoWeight',
+    'SpViewSsaoRadius',
     'SpViewAmbientTint',
     'SpViewAmbientDesat',
     'SpViewAmbientScale',
@@ -889,6 +891,8 @@ def annotations(kit, stack):
     a['pSpViewShMinLuma'] = bpy.props.FloatProperty(name='SH 最小压缩阈值(View)', description='SpViewShMinLuma', default=0.5, update=kit.writer(stack, 'SpViewShMinLuma'))
     a['pSpViewShScale'] = bpy.props.FloatProperty(name='SH 全局缩放(View)', description='SpViewShScale', default=1.0, update=kit.writer(stack, 'SpViewShScale'))
     a['pSpViewMatAoWeight'] = bpy.props.FloatProperty(name='材质 AO 权重(View)', description='SpViewMatAoWeight', default=1.0, min=0.0, max=1.0, update=kit.writer(stack, 'SpViewMatAoWeight'))
+    a['pSpViewSsaoWeight'] = bpy.props.FloatProperty(name='屏幕空间遮蔽权重(View)', description='SpViewSsaoWeight', default=0.0, min=0.0, max=1.0, update=kit.writer(stack, 'SpViewSsaoWeight'))
+    a['pSpViewSsaoRadius'] = bpy.props.FloatProperty(name='屏幕空间遮蔽半径(View)', description='SpViewSsaoRadius', default=0.25, update=kit.writer(stack, 'SpViewSsaoRadius'))
     a['pSpViewAmbientTint'] = bpy.props.FloatVectorProperty(name='环境光全局染色(View)', description='SpViewAmbientTint', size=4, subtype='COLOR_GAMMA', min=0.0, max=1.0, default=(1.0, 1.0, 1.0, 1.0,), update=kit.writer(stack, 'SpViewAmbientTint'))
     a['pSpViewAmbientDesat'] = bpy.props.FloatProperty(name='环境光去饱和度(View)', description='SpViewAmbientDesat', default=0.0, min=0.0, max=1.0, update=kit.writer(stack, 'SpViewAmbientDesat'))
     a['pSpViewAmbientScale'] = bpy.props.FloatProperty(name='环境光全局缩放(View)', description='SpViewAmbientScale', default=1.0, update=kit.writer(stack, 'SpViewAmbientScale'))
@@ -1849,6 +1853,8 @@ def draw_CharacterPBR(kit, layout, material, p):
         kit.prop(g0, p, 'pSpViewShMinLuma', 'SH 最小压缩阈值(View)')
         kit.prop(g0, p, 'pSpViewShScale', 'SH 全局缩放(View)')
         kit.prop(g0, p, 'pSpViewMatAoWeight', '材质 AO 权重(View)')
+        kit.prop(g0, p, 'pSpViewSsaoWeight', '屏幕空间遮蔽权重(View)')
+        kit.prop(g0, p, 'pSpViewSsaoRadius', '屏幕空间遮蔽半径(View)')
         kit.prop(g0, p, 'pSpViewAmbientTint', '环境光全局染色(View)')
         kit.prop(g0, p, 'pSpViewAmbientDesat', '环境光去饱和度(View)')
         kit.prop(g0, p, 'pSpViewAmbientScale', '环境光全局缩放(View)')
@@ -2800,6 +2806,8 @@ def draw_Hair(kit, layout, material, p):
         kit.prop(g0, p, 'pSpViewShMaxLuma', 'SH 最大亮度(View)')
         kit.prop(g0, p, 'pSpViewShMinLuma', 'SH 最小压缩阈值(View)')
         kit.prop(g0, p, 'pSpViewShScale', 'SH 全局缩放(View)')
+        kit.prop(g0, p, 'pSpViewSsaoWeight', '屏幕空间遮蔽权重(View)')
+        kit.prop(g0, p, 'pSpViewSsaoRadius', '屏幕空间遮蔽半径(View)')
         kit.prop(g0, p, 'pSpViewAmbientTint', '环境光全局染色(View)')
         kit.prop(g0, p, 'pSpViewAmbientDesat', '环境光去饱和度(View)')
         kit.prop(g0, p, 'pSpViewAmbientScale', '环境光全局缩放(View)')
@@ -3216,6 +3224,8 @@ def draw_Pantyhose(kit, layout, material, p):
         kit.prop(g0, p, 'pSpViewShMinLuma', 'SH 最小压缩阈值(View)')
         kit.prop(g0, p, 'pSpViewShScale', 'SH 全局缩放(View)')
         kit.prop(g0, p, 'pSpViewMatAoWeight', '材质 AO 权重(View)')
+        kit.prop(g0, p, 'pSpViewSsaoWeight', '屏幕空间遮蔽权重(View)')
+        kit.prop(g0, p, 'pSpViewSsaoRadius', '屏幕空间遮蔽半径(View)')
         kit.prop(g0, p, 'pSpViewAmbientTint', '环境光全局染色(View)')
         kit.prop(g0, p, 'pSpViewAmbientDesat', '环境光去饱和度(View)')
         kit.prop(g0, p, 'pSpViewAmbientScale', '环境光全局缩放(View)')
