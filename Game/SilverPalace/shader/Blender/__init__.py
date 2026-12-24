@@ -1,6 +1,6 @@
 """Ruri Blender 材质栈运行时(生成物,勿手改)。
 
-本平台产物同批同 stamp(7b5e0e75c28972fd):每个生成栈一个 <栈名>.blend(模板节点组库,codegen 期
+本平台产物同批同 stamp(0b3067042c522db7):每个生成栈一个 <栈名>.blend(模板节点组库,codegen 期
 headless 物化),外加包清单 RuriManifest.json(管线映射 pipeline + 全部栈清单 stacks;导入时把
 stacks 载入为 MANIFESTS,每条自带它的 blend 文件名与组名单),外加**全平台唯一的**本文件
 (平台 ruri_silverpalace 的包入口)—— 运行时。
@@ -6133,11 +6133,16 @@ class Stack:
             delivered = self._refuse_unstated(tree, scene, delivered)
         tree.links.new(delivered, stage.inputs[self.post['color_in']])
         for chain in chains:
-            if chain['kind'] != 'bloom_pyramid' or not self._chain_enabled(scene, tree, chain):
+            if chain['kind'] != 'bloom_pyramid':
+                continue
+            if not self._chain_enabled(scene, tree, chain):
+                if chain.get('overlays'):
+                    self._drop_overlay_view_layers(scene, chain)
+                    render.update()
                 continue
             resolution = float(remembered[chain['resolution_input']][0]) if chain['resolution_input'] in remembered else 2.0
             source = scene_color if scene_color is not None else render.outputs['Image']
-            tree.links.new(self._bloom_pyramid(tree, scene, source, chain, width, height, resolution),
+            tree.links.new(self._bloom_pyramid(tree, scene, render, source, chain, width, height, resolution),
                            stage.inputs[chain['image']])
         # 算值的链最后接线:接收它的口长在主入口与各趟上(泛光预滤也读曝光),各趟都建完才找得全。
         for chain, value in driven:
@@ -6479,16 +6484,18 @@ class Stack:
         return computed('ShaderNodeVectorMath', 'ADD', beneath, scaled(changed, transmittance))
 
     @staticmethod
-    def _ssr_view_layers(scene, chain, read):
-        """反射链读的渲染通道只登记在链读的那一层(read):深度与材质存的覆盖询问(一律按颜色 AOV 存,标量询问读它的
-        第一个通道)。别的视图层撤下这几格:材质照旧写,渲染器却每采样多累加、回读、再上传给合成器一份没人读的通道。"""
+    def _overlay_view_layers(scene, chain, read, need_depth=False):
+        """链读的覆盖询问 AOV 只登记在链读的那一层(read),一律按颜色 AOV 存(标量询问读它的第一个通道);
+        别的视图层撤下这几格,避免渲染器每采样多累加、回读、再上传一份没人读的通道。"""
         names = set(chain['overlays'].values())
+        target = read or (scene.view_layers[0].name if scene.view_layers else '')
         for layer in scene.view_layers:
-            if layer.name != read:
+            if layer.name != target:
                 for aov in [aov for aov in layer.aovs if aov.name in names]:
                     layer.aovs.remove(aov)
                 continue
-            layer.use_pass_z = True
+            if need_depth:
+                layer.use_pass_z = True
             present = {aov.name for aov in layer.aovs}
             for name in sorted(names):
                 if name not in present:
@@ -6497,13 +6504,22 @@ class Stack:
                     aov.type = 'COLOR'
 
     @staticmethod
-    def _drop_ssr_view_layers(scene, chain):
-        """反射链不建时撤下它登记的覆盖询问 AOV:材质照旧写这几格,渲染器却每帧多累加、回读、再上传给合成器一份没人读的
-        通道。深度通道留着(别处也可能要)。"""
+    def _drop_overlay_view_layers(scene, chain):
+        """链不建时撤下它登记的覆盖询问 AOV,避免渲染器每帧多累加、回读、再上传没人读的通道。"""
         names = set(chain['overlays'].values())
         for layer in scene.view_layers:
             for aov in [aov for aov in layer.aovs if aov.name in names]:
                 layer.aovs.remove(aov)
+
+    @staticmethod
+    def _ssr_view_layers(scene, chain, read):
+        """反射链读的渲染通道只登记在链读的那一层(read):深度与材质存的覆盖询问。"""
+        Stack._overlay_view_layers(scene, chain, read, need_depth=True)
+
+    @staticmethod
+    def _drop_ssr_view_layers(scene, chain):
+        """反射链不建时撤下它登记的覆盖询问 AOV;深度通道留着(别处也可能要)。"""
+        Stack._drop_overlay_view_layers(scene, chain)
 
     @staticmethod
     def _link_answer(tree, node, name, answer):
@@ -6678,13 +6694,13 @@ class Stack:
                 combine(entry(view_rotation, 0, row), entry(view_rotation, 1, row), entry(view_rotation, 2, row)), None)
         return answers
 
-    def _bloom_pyramid(self, tree, scene, source, chain, width, height, resolution):
+    def _bloom_pyramid(self, tree, scene, render, source, chain, width, height, resolution):
         """泛光金字塔(HDRP DoBloom 的调度,本管线 UberPostPassUtils.PrepareBloomData 的尺寸,GameAssembly 逐指令对过):
         出图高于基准高度时整座金字塔按 基准 / 高 缩;级数 = clamp(FloorToInt(log2(max(截断(宽·缩), 截断(高·缩))) - 1
         - (分辨率档不是半分辨率 ? 1 : 0)), 1, 上限);第 i 级 = RoundToInt(边 · 缩 / 2^(i+1)),至少 1(四舍六入五成双)。
-        预滤出第 0 级;每一级先横后纵各模糊一趟(第 0 级在预滤结果上,其余在上一级上按本级纹素中心取 = 2×2 降采样);
-        再自底向上,本级模糊结果与下一级(最底一级用它自己的模糊结果,其余用上采样结果)按散射插值。只有一级时出图就是
-        预滤结果。每一级的尺寸由喂给该趟的坐标场定(见 _level_domain)。"""
+        预滤出第 0 级(可选经 chain['overlays'] 接材质写入的逐像素覆盖 AOV);每一级先横后纵各模糊一趟(第 0 级在预滤结果上,
+        其余在上一级上按本级纹素中心取 = 2×2 降采样);再自底向上,本级模糊结果与下一级(最底一级用它自己的模糊结果,
+        其余用上采样结果)按散射插值。只有一级时出图就是预滤结果。每一级的尺寸由喂给该趟的坐标场定(见 _level_domain)。"""
         passes = {entry['group']: entry for entry in (self.post.get('passes') or {}).values()}
         prefilter = passes[chain['roles']['prefilter']]
         blur = passes[chain['roles']['blur']]
@@ -6692,6 +6708,15 @@ class Stack:
         fed = {'sourceTexel', 'texel', 'direction', 'bicubic'}
         if fed != set(chain['geometry']):
             raise RuntimeError('[ruri-post] 泛光金字塔按级给的是 {0},清单声明的是 {1}'.format(sorted(fed), sorted(chain['geometry'])))
+        overlay_sockets = {}
+        if chain.get('overlays'):
+            self._overlay_view_layers(scene, chain, render.layer)
+            render.update()
+            for image, aov in chain['overlays'].items():
+                socket = render.outputs.get(aov)
+                if socket is None:
+                    raise RuntimeError('[ruri-post] 渲染层没有 AOV {0}(视层登记之后渲染层节点仍不出这个口)'.format(aov))
+                overlay_sockets[image] = socket
         reference = float(chain['height_reference'])
         scale = reference / height if height > reference else 1.0
         largest = max(int(width * scale), int(height * scale))
@@ -6705,10 +6730,17 @@ class Stack:
             node.node_tree = self.group(entry['group'])
             node[self.POST_CHAIN_KEY] = chain['kind']
             tree.links.new(coordinate, node.inputs[entry['coords'][0]])
-            if len(images) != len(entry['images']):
-                raise RuntimeError('[ruri-post] {0} 要 {1} 张图,链给了 {2} 张'.format(
-                    entry['group'], entry['images'], len(images)))
-            for name, image in zip(entry['images'], images):
+            if isinstance(images, dict):
+                if set(images) != set(entry['images']):
+                    raise RuntimeError('[ruri-post] {0} 要图 {1},链给了 {2}'.format(
+                        entry['group'], sorted(entry['images']), sorted(images)))
+                pairs = images.items()
+            else:
+                if len(images) != len(entry['images']):
+                    raise RuntimeError('[ruri-post] {0} 要 {1} 张图,链给了 {2} 张'.format(
+                        entry['group'], entry['images'], len(images)))
+                pairs = zip(entry['images'], images)
+            for name, image in pairs:
                 tree.links.new(image, node.inputs[name])
             for name, value in geometry.items():
                 if not self._write_input(node, name, value, entry['sizes'][name]):
@@ -6717,7 +6749,14 @@ class Stack:
 
         fields = [self._level_domain(tree, scene, chain['kind'], level, size) for level, size in enumerate(sizes)]
         texels = [(1.0 / size[0], 1.0 / size[1]) for size in sizes]
-        prefiltered = run(prefilter, fields[0], [source], {'sourceTexel': (1.0 / width, 1.0 / height)})
+        prefilter_overlays = {name: socket for name, socket in overlay_sockets.items() if name in prefilter['images']}
+        prefilter_base = [name for name in prefilter['images'] if name not in prefilter_overlays]
+        if len(prefilter_base) != 1:
+            raise RuntimeError('[ruri-post] {0} 除覆盖询问图 {1} 外应恰好有 1 张场景输入图,实得 {2}'.format(
+                prefilter['group'], sorted(prefilter_overlays), prefilter_base))
+        prefilter_images = dict(prefilter_overlays)
+        prefilter_images[prefilter_base[0]] = source
+        prefiltered = run(prefilter, fields[0], prefilter_images, {'sourceTexel': (1.0 / width, 1.0 / height)})
         if levels == 1:
             return prefiltered
         down = []
@@ -7179,6 +7218,9 @@ class Stack:
         if scene_tree is not None:
             bpy.data.node_groups.remove(scene_tree)
         self._drop_level_domains(scene)
+        for chain in self.post.get('chains') or []:
+            if chain['kind'] == 'bloom_pyramid' and chain.get('overlays'):
+                self._drop_overlay_view_layers(scene, chain)
         if saved is None:
             return False
         restored = bpy.data.node_groups.get(saved.get('group') or '')
