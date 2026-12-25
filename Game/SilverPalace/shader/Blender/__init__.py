@@ -1,6 +1,6 @@
 """Ruri Blender 材质栈运行时(生成物,勿手改)。
 
-本平台产物同批同 stamp(6a46c4fd897723cc):每个生成栈一个 <栈名>.blend(模板节点组库,codegen 期
+本平台产物同批同 stamp(2ca848d11e6c7fc8):每个生成栈一个 <栈名>.blend(模板节点组库,codegen 期
 headless 物化),外加包清单 RuriManifest.json(管线映射 pipeline + 全部栈清单 stacks;导入时把
 stacks 载入为 MANIFESTS,每条自带它的 blend 文件名与组名单),外加**全平台唯一的**本文件
 (平台 ruri_silverpalace 的包入口)—— 运行时。
@@ -1427,9 +1427,10 @@ def _cap_shadow_caster_pass(g, query, ctx):
 
 
 def _cap_object_bounds_uvw(g, query, ctx):
-    """物体本地包围盒归一化坐标 [0, 1]^3:Blender 原生 Texture Coordinate → Generated 即逐对象本地 AABB 归一化坐标。"""
+    """Generated 已按本地包围盒归一化到 [0, 1]^3,只需交换 Y、Z 转到 Ruri 物体空间。"""
     _ = (query, ctx)
-    return {'': g.texco().outputs['Generated']}
+    x, y, z = g.sep(g.texco().outputs['Generated'])
+    return {'': g.comb(x, z, y)}
 
 
 def _cap_additional_light_count(g, query, ctx):
