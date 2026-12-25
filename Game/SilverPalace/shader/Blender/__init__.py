@@ -1,6 +1,6 @@
 """Ruri Blender 材质栈运行时(生成物,勿手改)。
 
-本平台产物同批同 stamp(e4ad7dc28c70ff21):每个生成栈一个 <栈名>.blend(模板节点组库,codegen 期
+本平台产物同批同 stamp(d5d5decf6362817e):每个生成栈一个 <栈名>.blend(模板节点组库,codegen 期
 headless 物化),外加包清单 RuriManifest.json(管线映射 pipeline + 全部栈清单 stacks;导入时把
 stacks 载入为 MANIFESTS,每条自带它的 blend 文件名与组名单),外加**全平台唯一的**本文件
 (平台 ruri_silverpalace 的包入口)—— 运行时。
@@ -1053,6 +1053,8 @@ RIG_BASIS_SOCKETS = ('_RuriRigBasis0', '_RuriRigBasis1', '_RuriRigBasis2')
 RIG_ATTR_LABEL = 'RuriRigBasisAttr'
 # 基座三列写在**对象**自定义属性上(逐对象 UBO,不弄脏材质树);Attribute 节点按 ["名"] 读。
 RIG_OBJECT_PROP = 'ruri_face_basis'
+# 基座骨高写在对象自定义属性上，和三列一样逐对象读取，不改共享材质组的持久口。
+RIG_HEIGHT_PROP = 'ruri_rig_basis_height'
 # {对象名: (骨架名, 骨名)} —— push_rig_basis 的工作单,由 rig_apply 在接线时登记。
 # 它是**进程态**:重开文件就空了,而 .blend 里只留着上次写下的属性值 ⇒ 不重建就等于
 # 基座冻结在存盘那一刻,而且完全静默。所以 load_post 把 RIG_SCANNED 打回 False,
@@ -3949,6 +3951,8 @@ class Stack:
         host_bone = self.rig_bone_of(mat)
         bone_name = self.rig_resolve_bone(arm, host_bone)
         if arm is None or not bone_name:
+            if self.RIG.get('height_socket') and RIG_HEIGHT_PROP in obj:
+                del obj[RIG_HEIGHT_PROP]
             print('[ruri-rig] !! {0}: 基座接不上(骨架={1} 记的骨={2} 解析={3})—— 留在绑定姿势'
                   .format(mat.name, getattr(arm, 'name', None), host_bone or '(空)',
                           bone_name or '(这副骨架没有)'), flush=True)
@@ -3970,10 +3974,17 @@ class Stack:
             if bone is not None:
                 bone_height = (float((arm.matrix_world @ bone.head_local).z - obj.matrix_world.translation.z)
                                + float(self.RIG.get('height_offset') or 0.0))
+                # Y 标识属性存在，骨高为零也有效。未绑定对象读取全零。
+                obj[RIG_HEIGHT_PROP] = (bone_height, 1.0, 0.0)
+                node = g._nd('ShaderNodeAttribute')
+                node.attribute_type = 'OBJECT'
+                node.attribute_name = '["{0}"]'.format(RIG_HEIGHT_PROP)
+                node.label = 'RuriRigBasisHeight'
                 for grp in instances:
                     h_sock = grp.inputs.get(height_socket)
-                    if h_sock is not None and not h_sock.is_linked:
-                        h_sock.default_value = bone_height
+                    auto = grp.inputs.get('_RuriRigHeight')
+                    if auto is not None and h_sock is not None and not h_sock.is_linked:
+                        tree.links.new(node.outputs['Vector'], auto)
         _frame_generated(tree)
         RIG_DRIVEN[obj.name] = (arm.name, bone_name)
         return True
