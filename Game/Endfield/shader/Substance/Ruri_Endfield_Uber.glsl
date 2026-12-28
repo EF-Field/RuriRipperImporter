@@ -115,10 +115,6 @@ uniform_specialization int _CharaPartID;
 uniform_specialization bool DISABLE_DRAW_UNDER_HAIR;
 //: param custom { "default": false, "label": "MAIN_LIGHT_CALCULATE_SHADOWS", "group": "1 变体开关" }
 uniform_specialization bool MAIN_LIGHT_CALCULATE_SHADOWS;
-//: param custom { "default": false, "label": "SKINNING_CACHE_PULL", "group": "1 变体开关" }
-uniform_specialization bool SKINNING_CACHE_PULL;
-//: param custom { "default": false, "label": "SKINNING_VERTEX", "group": "1 变体开关" }
-uniform_specialization bool SKINNING_VERTEX;
 //: param custom { "default": false, "label": "_NORMALMAP", "group": "1 变体开关" }
 uniform_specialization bool _NORMALMAP;
 //: param custom { "default": "", "default_color": [0.0, 0.0, 0.0, 0.0], "label": "Blend Tex", "usage": "texture", "group": "2 贴图" }
@@ -326,10 +322,6 @@ uniform float _EnableNormalMap;
 uniform bool _EnableStylizedFresnel;
 //: param custom { "default": 0, "label": "VFX Color Adjustment", "group": "特效调色" }
 uniform float _EnableVFXColorAdjustment;
-//: param custom { "default": [1, 1, 1, 0], "label": "EnvGlobalParams0 (.x=环境光 .y=反射)", "group": "引擎全局 CP" }
-uniform vec4 _EnvironmentGlobalParams0;
-//: param custom { "default": [1, 1, 1, 1], "label": "ExposureWithMiscParams (.x=光照强度 .y=片元尾)", "group": "引擎全局 CP" }
-uniform vec4 _ExposureWithMiscParams;
 //: param custom { "default": false, "label": "Eye High Light", "group": "眼睛 Matcap" }
 uniform bool _EyeHighLight;
 //: param custom { "default": [2, 2, 2, 1], "label": "High Light Color", "widget": "color", "group": "眼睛 Matcap" }
@@ -408,12 +400,8 @@ uniform float _FurTTIntensity;
 uniform vec4 _HairAddTintColor;
 //: param custom { "default": [1, 1, 1, 1], "label": "Hair Base Tint Color", "widget": "color", "srgb": true, "group": "头发高光/描线" }
 uniform vec4 _HairBaseTintColor;
-//: param custom { "default": 0, "label": "Head Bone Mesh Index (skinning)", "min": 0, "max": 1, "group": "脸部 SDF/表情" }
-uniform int _HeadBoneIndex;
 //: param custom { "default": [0.04, -0.01, 0, 0], "label": "HighlightMap Vector", "group": "脸部 SDF/表情" }
 uniform vec4 _HighlightMapVector;
-//: param custom { "default": 1, "label": "Ignore Post Exposure", "group": "特效贴图/流动" }
-uniform float _IgnorePostExposure;
 //: param custom { "default": 1, "label": "Use In Particle", "group": "特效贴图/流动" }
 uniform float _InParticle;
 //: param custom { "default": 300, "label": "Line Amount", "group": "头发高光/描线" }
@@ -734,7 +722,6 @@ struct CharaVaryings {
     vec4 uv1;
     vec2 uv0zw;
     vec2 uv2;
-    uint skinMatrixBase;
     vec4 positionNDC;
     vec4 color;
     vec4 positionCS;
@@ -871,6 +858,8 @@ struct RuriGBufferData {
     float occlusion;
     float lightBlock;
     float lightSky;
+    float shadowNormalBias;
+    float shadowMinimumSpread;
     uint materialFlags;
     uint shadingModel;
     vec4 customData;
@@ -914,7 +903,6 @@ CharaVaryings ruriZeroCharaVaryings() {
     v.uv1 = vec4(0.0);
     v.uv0zw = vec2(0.0);
     v.uv2 = vec2(0.0);
-    v.skinMatrixBase = uint(0);
     v.positionNDC = vec4(0.0);
     v.color = vec4(0.0);
     v.positionCS = vec4(0.0);
@@ -1045,6 +1033,8 @@ RuriGBufferData ruriZeroRuriGBufferData() {
     v.occlusion = 0.0;
     v.lightBlock = 0.0;
     v.lightSky = 0.0;
+    v.shadowNormalBias = 0.0;
+    v.shadowMinimumSpread = 0.0;
     v.materialFlags = uint(0);
     v.shadingModel = uint(0);
     v.customData = vec4(0.0);
@@ -1101,6 +1091,9 @@ vec3 LinearToSRGB(vec3 c) { return vec3(LinearToSRGB(c.r), LinearToSRGB(c.g), Li
 #define RURI_MATRIX_V (uniform_camera_view_matrix)
 #define RuriLightData (vec4(0.0, 0.0, 1.0, 0.0))
 #define RuriOrthoParams (vec4(0.0, 0.0, 0.0, is_perspective ? 0.0 : 1.0))
+#define _EnvironmentGlobalParams0 (vec4(1.0, 1.0, 1.0, 0.0))
+#define _ExposureWithMiscParams (vec4(1.0))
+#define _IgnorePostExposure (1.0)
 #define _MainLightColor (vec4(1.0, 1.0, 1.0, 1.0))
 #define _MainLightPosition (vec4(normalize(light_main.xyz), 0.0))
 #define _ScaledScreenParams (vec4(1920.0, 1080.0, 1.0 + 1.0/1920.0, 1.0 + 1.0/1080.0))
@@ -1412,6 +1405,9 @@ RuriGBufferData OpenPbrSurface()
     surface.emissionLuminance = 0.0;
     surface.emissionColor = float3(1.0, 1.0, 1.0);
     surface.geometryThinWalled = false;
+    surface.shadowMask = float4(1.0, 1.0, 1.0, 1.0);
+    surface.occlusion = 1.0;
+    surface.shadowNormalBias = 1.0;
     return surface;
 }
 
@@ -1625,22 +1621,6 @@ vec3 ApplyFaceDecal(vec3 albedo, vec2 uv)
     return lerp(albedo, decal.rgb * _FaceDecalTintColor.rgb, weight);
 }
 
-vec4 SkinMatrixRow(uint row)
-{
-    return asfloat(_VertexSkinMatrices.Load4(row * 16u));
-}
-
-void SkinBoneAxes(uint matrixBase, uint meshBone, out vec3 axisX, out vec3 axisY, out vec3 axisZ)
-{
-    uint rowBase = matrixBase + meshBone * uint(3);
-    vec4 row0 = SkinMatrixRow(rowBase + 0);
-    vec4 row1 = SkinMatrixRow(rowBase + 1);
-    vec4 row2 = SkinMatrixRow(rowBase + 2);
-    axisX = float3(row0.x, row1.x, row2.x);
-    axisY = float3(row0.y, row1.y, row2.y);
-    axisZ = float3(row0.z, row1.z, row2.z);
-}
-
 vec3 SampleNormalMapTangentSpace(vec2 uv)
 {
     vec4 s = ruriRead_BumpMap(uv);
@@ -1713,9 +1693,10 @@ vec3 SampleShadowLut(vec3 albedo)
     return lerp(lut0.rgb, lut1.rgb, bFrac);
 }
 
-float Luminance(vec3 linearRgb)
+// Rec.709 亮度(真源历史压缩用的那组系数)。
+float Luminance(vec3 color)
 {
-    return dot(linearRgb, float3(0.2126729, 0.7151522, 0.0721750));
+    return dot(color, float3(0.2125999927520751953125, 0.715200006961822509765625, 0.072200000286102294921875));
 }
 
 vec3 ComputeShadowColor(vec3 albedo)
@@ -1775,21 +1756,20 @@ vec3 ComputeNPRDiffuse(vec3 hemisphereN, vec3 ambCol, float ambIntRaw, vec3 blen
     float nprNdotL = saturate(dot(hemisphereN, _CharacterParams6.xyz) + _CharacterParams7.x) * _CharacterParams7.y + _CharacterParams7.z;
     float shadowStr = shadowB * _CharacterParams1.y;
     vec3 shadAmb = nprNdotL * (shadowStr * (1.0 - ambCol) + ambCol);
-    float lightLum = Luminance(blendedLightCol * blendedLightInt);
+    vec3 lightColInt = blendedLightCol * blendedLightInt;
+    float lightLum = Luminance(lightColInt);
     float oneMinus12y = 1.0 - _CharacterParams12.y;
     vec3 lightBlend = blendedLightCol * _CharacterParams12.y + oneMinus12y;
     float brightness = clamp(ambIntRaw, 0.0, 1.5);
     // 真源 _2203:按 castShadow 在「暗」「受光」两个分支之间 lerp。
     float darkBright = lerp(min(lerp(0.65, 1.0, ambIntRaw), 1.5), clamp(ambIntRaw, 1.25, 1.75), _CharacterParams1.x);
     vec3 fullDiffDark = (shadAmb * darkBright) * _CharacterParams0.w;
-    vec3 fullDiffLit;
-    fullDiffLit.r = (shadAmb.r * brightness * lightBlend.r + shadowB * (blendedLightCol.r * blendedLightInt - lightLum) + lightLum) * _CharacterParams0.y;
-    fullDiffLit.g = (shadAmb.g * brightness * lightBlend.g + shadowB * (blendedLightCol.g * blendedLightInt - lightLum) + lightLum) * _CharacterParams0.y;
-    fullDiffLit.b = (shadAmb.b * brightness * lightBlend.b + shadowB * (blendedLightCol.b * blendedLightInt - lightLum) + lightLum) * _CharacterParams0.y;
+    vec3 fullDiffLit = (shadAmb * brightness * lightBlend + shadowB * (lightColInt - lightLum) + lightLum) * _CharacterParams0.y;
     fullDiff = lerp(fullDiffDark, fullDiffLit, castShadow);
     // 真源 _2204 / _2210:受光分支的影色链。
-    float albScaledLum = Luminance(albScaled * 0.65);
-    vec3 desatShad = (albScaled * 0.65 - albScaledLum) * 1.2 + albScaledLum;
+    vec3 albDim = albScaled * 0.65;
+    float albScaledLum = Luminance(albDim);
+    vec3 desatShad = (albDim - albScaledLum) * 1.2 + albScaledLum;
     float combWeight = saturate(shadowA + rampA);
     vec3 weightedAmb = lerp(desatShad, albScaled, combWeight);
     vec3 shadowBlended = lerp(weightedAmb, diffColor, shadowB);
@@ -1847,19 +1827,15 @@ float ComputeSkinSmoothFalloff(float NdotV)
 {
     float skinFresnel = 1.0 - abs(NdotV);
     float skinLow = _CharacterParams9.w * (-0.6) + 0.8;
-    float skinHigh = _CharacterParams9.w * (-0.4) + 0.9;
-    float skinT = saturate((skinFresnel - skinLow) / (skinHigh - skinLow));
+    float skinSpan = _CharacterParams9.w * 0.2 + 0.1;
+    float skinT = saturate((skinFresnel - skinLow) / skinSpan);
     return skinT * skinT * (3.0 - 2.0 * skinT);
 }
 
 vec3 ComputeSkinSpec(vec3 skinDir, vec3 N, vec3 diffColor, float skinShadow, float skinAmt)
 {
     float skinNdotBN = saturate(dot(skinDir, N));
-    vec3 s;
-    s.r = skinShadow * skinAmt * _CharacterParams8.x * _CharacterParams8.w * skinNdotBN * (_CharacterParams9.z * (diffColor.r - 0.25) + 0.25);
-    s.g = skinShadow * skinAmt * _CharacterParams8.y * _CharacterParams8.w * skinNdotBN * (_CharacterParams9.z * (diffColor.g - 0.25) + 0.25);
-    s.b = skinShadow * skinAmt * _CharacterParams8.z * _CharacterParams8.w * skinNdotBN * (_CharacterParams9.z * (diffColor.b - 0.25) + 0.25);
-    return s;
+    return (skinShadow * skinAmt * _CharacterParams8.w * skinNdotBN) * _CharacterParams8.xyz * (_CharacterParams9.z * (diffColor - 0.25) + 0.25);
 }
 
 float Fd_Wrap(float NdotL)
@@ -1901,10 +1877,7 @@ vec3 Endfield_SkinPunctualLights(vec3 accumulated, vec3 P, vec2 lightLoopUV, vec
 vec3 VFXColorAdjust(vec3 litColor, float NdotV, float rimMod)
 {
     float litLum = Luminance(litColor);
-    vec3 adjusted;
-    adjusted.r = _ColorAdjustmentContrast * (lerp(litLum, litColor.r, _ColorAdjustmentSaturation) - 0.5) + 0.5;
-    adjusted.g = _ColorAdjustmentContrast * (lerp(litLum, litColor.g, _ColorAdjustmentSaturation) - 0.5) + 0.5;
-    adjusted.b = _ColorAdjustmentContrast * (lerp(litLum, litColor.b, _ColorAdjustmentSaturation) - 0.5) + 0.5;
+    vec3 adjusted = _ColorAdjustmentContrast * (lerp(litLum, litColor, _ColorAdjustmentSaturation) - 0.5) + 0.5;
     float caRimT = saturate((_ColorAdjustmentRimWidth - NdotV) / max(_ColorAdjustmentRimWidth, 1e-5));
     float caRimSmooth = caRimT * caRimT * (3.0 - 2.0 * caRimT);
     return lerp(adjusted * _ColorAdjustmentBrightness, _ColorAdjustmentColorBlend.rgb, _ColorAdjustmentColorBlend.w) + (rimMod * caRimSmooth) * _ColorAdjustmentRimColor.rgb * _ColorAdjustmentRimIntensity;
@@ -1915,20 +1888,14 @@ void Endfield_Face(inout RuriData ruriData, CharaVaryings input_, inout RuriGBuf
     vec2 uv = input_.uv;
     vec4 baseSample = ruriData.baseSample;
     float baseAlpha = baseSample.a;
-    vec3 albedo;
+    vec3 baseCol = baseSample.rgb * _BaseColor.rgb;
+    vec3 albedo = baseCol;
     if (_UseEmotionMap)
     {
         float halfIdx = 0.5 * _EmotionIndex;
         vec2 emotionUV = float2(uv.x * 0.5 + frac(halfIdx), uv.y * 0.5 + floor(halfIdx) * 0.5);
         vec4 e = ruriSampleSrgb(_EmotionMap, emotionUV);
-        float t = e.a * _EmotionBlend;
-        albedo.r = mad(t, e.r - baseSample.r * _BaseColor.r, baseSample.r * _BaseColor.r);
-        albedo.g = mad(t, e.g - baseSample.g * _BaseColor.g, baseSample.g * _BaseColor.g);
-        albedo.b = mad(t, e.b - baseSample.b * _BaseColor.b, baseSample.b * _BaseColor.b);
-    }
-    else
-    {
-        albedo = baseSample.rgb * _BaseColor.rgb;
+        albedo = lerp(baseCol, e.rgb, e.a * _EmotionBlend);
     }
     if (_AvatarCustomizeEnable)
         albedo = ApplyFaceDecal(albedo, uv);
@@ -1949,20 +1916,6 @@ void Endfield_Face(inout RuriData ruriData, CharaVaryings input_, inout RuriGBuf
     vec3 faceRight = float3(RURI_MATRIX_M[0].x, RURI_MATRIX_M[0].y, RURI_MATRIX_M[0].z);
     vec3 faceUp = float3(RURI_MATRIX_M[1].x, RURI_MATRIX_M[1].y, RURI_MATRIX_M[1].z);
     vec3 faceForward = float3(RURI_MATRIX_M[2].x, RURI_MATRIX_M[2].y, RURI_MATRIX_M[2].z);
-    if ((SKINNING_CACHE_PULL || SKINNING_VERTEX))
-    {
-        // 调色板在实例局部系:头骨蒙皮矩阵三乘三的列,经对象矩阵的方向列转到世界系。
-        vec3 objectRight = faceRight;
-        vec3 objectUp = faceUp;
-        vec3 objectForward = faceForward;
-        vec3 headAxisX;
-        vec3 headAxisY;
-        vec3 headAxisZ;
-        SkinBoneAxes(input_.skinMatrixBase, uint(_HeadBoneIndex), headAxisX, headAxisY, headAxisZ);
-        faceRight = objectRight * headAxisX.x + objectUp * headAxisX.y + objectForward * headAxisX.z;
-        faceUp = objectRight * headAxisY.x + objectUp * headAxisY.y + objectForward * headAxisY.z;
-        faceForward = objectRight * headAxisZ.x + objectUp * headAxisZ.y + objectForward * headAxisZ.z;
-    }
     if (_FBXRotationFix > 0.5)
     {
         vec3 tmp = faceRight;
@@ -1970,13 +1923,14 @@ void Endfield_Face(inout RuriData ruriData, CharaVaryings input_, inout RuriGBuf
         faceUp = -tmp;
     }
     vec3 N = SampleNormalMap(uv, input_.normalWS, input_.tangentWS, faceSign);
+    vec3 geomN = faceSign * ruriNormalize(input_.normalWS);
     vec3 flatDir = GetObjectFlatDir(input_.positionWS);
     vec3 fresnelEmission = float3(0.0, 0.0, 0.0);
     vec3 shadowAlbedo = albedo;
     if (_EnableStylizedFresnel)
     {
         vec3 fresnelColour;
-        float fresnelMask = StylizedFresnelMask(uv, input_.uv1.xy, ruriData.V, (_StylizedFresnelUseNormalMap ? N : faceSign * ruriNormalize(input_.normalWS)), fresnelColour);
+        float fresnelMask = StylizedFresnelMask(uv, input_.uv1.xy, ruriData.V, (_StylizedFresnelUseNormalMap ? N : geomN), fresnelColour);
         shadowAlbedo = lerp(albedo, fresnelColour, fresnelMask * _StylizedFresnelShadow);
         albedo = lerp(albedo, fresnelColour, fresnelMask);
         fresnelEmission = fresnelColour * (fresnelMask * _StylizedFresnelColor.a);
@@ -2001,10 +1955,7 @@ void Endfield_Face(inout RuriData ruriData, CharaVaryings input_, inout RuriGBuf
     vec3 shadowLut = oneMinusRefl * ComputeShadowColor(shadowAlbedo);
     Light mainLight = ruriData.mainLight;
     vec2 ssShadowMask = LoadScreenSpaceShadowMask(ruriData.normalizedScreenSpaceUV, ruriData.positionWS);
-    vec3 blendedLightCol;
-    blendedLightCol.r = mainLight.color.r + _CharacterParams12.y * (_CharacterParams4.x - mainLight.color.r);
-    blendedLightCol.g = mainLight.color.g + _CharacterParams12.y * (_CharacterParams4.y - mainLight.color.g);
-    blendedLightCol.b = mainLight.color.b + _CharacterParams12.y * (_CharacterParams4.z - mainLight.color.b);
+    vec3 blendedLightCol = lerp(mainLight.color, _CharacterParams4.xyz, _CharacterParams12.y);
     float blendedLightInt = ruriData.mainLightIntensity;
     vec3 sdfBlendedN = N;
     float sdfValue = 0.0;
@@ -2016,14 +1967,13 @@ void Endfield_Face(inout RuriData ruriData, CharaVaryings input_, inout RuriGBuf
         float objLightZ = dot(ruriData.adjustedLightDir, faceForward);
         float objLight_invLen = rsqrt(objLightX * objLightX + HALF_MIN * HALF_MIN + objLightZ * objLightZ);
         float sdfLightZ = objLight_invLen * objLightZ;
-        float lightSide = ((objLight_invLen * objLightX > 0.0) ? 1.0 : 0.0);
+        float lightSide = ((objLightX > 0.0) ? 1.0 : 0.0);
         float mirrorU = 1.0 - uv.x;
         vec2 sdfUV = float2(mad(lightSide, uv.x - mirrorU, mirrorU), uv.y);
         vec4 sdfSample = textureLod(_SDFLightmap, ruriUvClamp(_SDFLightmap, sdfUV), 0.0);
         sdfValue = sdfSample.x + sdfSample.y;
         sdfLightmapW = sdfSample.w;
-        float sdfNx_base = 1.0 - 2.0 * sdfSample.z;
-        float sdfNx = mad(lightSide, (2.0 * sdfSample.z - 1.0) - sdfNx_base, sdfNx_base);
+        float sdfNx = (lightSide * 2.0 - 1.0) * (2.0 * sdfSample.z - 1.0);
         vec3 sdfFlatN = ruriNormalize(float3(sdfNx, HALF_MIN, 1.0 - abs(sdfNx)));
         vec3 sdfNormalWS = ruriNormalize(sdfFlatN.x * faceRight + sdfFlatN.y * faceUp + sdfFlatN.z * faceForward);
         sdfBlendedN = ruriNormalize(lerp(sdfNormalWS, N, sdfMask.y));
@@ -2031,7 +1981,7 @@ void Endfield_Face(inout RuriData ruriData, CharaVaryings input_, inout RuriGBuf
         float sdfWrapNdotL = sdfLightZ + backlitFactor * (0.5 * (1.0 - sdfLightZ * sdfLightZ));
         float halfWrap = sdfWrapNdotL * 0.5;
         float sdfT = clamp(0.5 - halfWrap, 0.001, 0.999);
-        float sdfS = saturate((sdfValue * 0.5 - max(2.0 * sdfT - 1.0, 0.0)) / (min(2.0 * sdfT, 1.0) - max(2.0 * sdfT - 1.0, 0.0)));
+        float sdfS = saturate((sdfValue * 0.5 - max(2.0 * sdfT - 1.0, 0.0)) / min(2.0 * sdfT, 2.0 - 2.0 * sdfT));
         sdfNdotL = abs(sdfS * sdfS * (3.0 - 2.0 * sdfS) + ceil(halfWrap) * halfWrap) * 2.0 - 1.0;
     }
     float geomNdotL = dot(N, ruriData.adjustedLightDir);
@@ -2116,8 +2066,8 @@ void Endfield_Face(inout RuriData ruriData, CharaVaryings input_, inout RuriGBuf
         float halfCP15 = 0.5 * _CharacterParams15.z;
         float cp15T = clamp(0.5 - halfCP15, 0.001, 0.999);
         float cp15Lo = max(2.0 * cp15T - 1.0, 0.0);
-        float cp15Hi = min(2.0 * cp15T, 1.0);
-        float cp15S = saturate((sdfValue * 0.5 - cp15Lo) / (cp15Hi - cp15Lo));
+        float cp15Span = min(2.0 * cp15T, 2.0 - 2.0 * cp15T);
+        float cp15S = saturate((sdfValue * 0.5 - cp15Lo) / cp15Span);
         float cp15Raw = saturate(abs(cp15S * cp15S * (3.0 - 2.0 * cp15S) + ceil(halfCP15) * halfCP15) * 2.0 - 0.5);
         float cp14Spec = (1.0 - sdfMask.y) * (cp15Raw * cp15Raw * (3.0 - 2.0 * cp15Raw));
         cp14Term = diffColor * cp14Spec * _CharacterParams14.xyz * _CharacterParams14.w;
@@ -2126,7 +2076,7 @@ void Endfield_Face(inout RuriData ruriData, CharaVaryings input_, inout RuriGBuf
     litColor += fresnelEmission;
     if (_UseEmission)
         litColor += ruriRead_EmissionMap(uv).rgb * _EmissionColor.rgb * _EmissionBrightness;
-    litColor = Endfield_SkinPunctualLights(litColor, ruriData.positionWS, ruriData.normalizedScreenSpaceUV, sdfBlendedN, N, faceSign * ruriNormalize(input_.normalWS), flatDir, ruriData.V, ruriData.camFwd, nprDiff, diffColor, shadowLut, specColor, roughnessRaw, float(_Metallic), roughness, castShadow, sdfMask, sdfLightmapW, camGate, _UseSDFLightmap);
+    litColor = Endfield_SkinPunctualLights(litColor, ruriData.positionWS, ruriData.normalizedScreenSpaceUV, sdfBlendedN, N, geomN, flatDir, ruriData.V, ruriData.camFwd, nprDiff, diffColor, shadowLut, specColor, roughnessRaw, float(_Metallic), roughness, castShadow, sdfMask, sdfLightmapW, camGate, _UseSDFLightmap);
     if (_EnableVFXColorAdjustment > 0.5)
         litColor = VFXColorAdjust(litColor, NdotV_sat, rimModifier);
     vec3 finalColor = litColor * _ExposureWithMiscParams.y;
@@ -2172,7 +2122,7 @@ void Endfield_Eyes(inout RuriData ruriData, CharaVaryings input_, inout RuriGBuf
     if (_UseMatcap)
     {
         float Tv = dot(nInvLen * T, ruriData.V);
-        float Bv = dot(nInvLen * (tSign * cross(rawN, T)), ruriData.V);
+        float Bv = dot(nInvLen * B, ruriData.V);
         float Nv = dot(nInvLen * rawN, ruriData.V);
         float tbvLen = rsqrt(max(Tv * Tv + Bv * Bv + Nv * Nv, 1.175494e-38));
         float parallaxRaw = saturate((distSq - 0.25) * (-5.0));
@@ -2257,9 +2207,7 @@ void Endfield_Eyes(inout RuriData ruriData, CharaVaryings input_, inout RuriGBuf
     vec2 ssShadowMask = LoadScreenSpaceShadowMask(ruriData.normalizedScreenSpaceUV, ruriData.positionWS);
     float eyeShadow = Endfield_CastShadow(ssShadowMask.x);
     float minRampA = min(eyeRampAlpha, 1.0);
-    float combWeight = saturate(eyeRampViewAlpha + eyeRampAlpha);
     vec3 albScaled = shadowColor * _CharacterParams0.z;
-    float brightFull = clamp(ruriData.ambInt, 0.0, 1.5);
     // 眼睛的两分支 lerp 在本函数**外面**自己做(下方 fullDiff/nprDiff 那两行,真源 b28 _1345/_1361),
     // 所以这里传 castShadow = 1 只取受光支;A 传 eyeRampViewAlpha 使内部 combWeight
     // 恰好还原成真源的 saturate(eyeRampViewAlpha + eyeRampAlpha)。
@@ -2302,14 +2250,11 @@ void Endfield_Eyes(inout RuriData ruriData, CharaVaryings input_, inout RuriGBuf
     vec3 term1 = DesaturateAroundLuma(mainLit, mainLitLum, desatAmt);
     float mainNdotL_xz = dot(float3(ruriData.adjXZ_x, ruriData.adjXZLen * HALF_MIN, ruriData.adjXZ_z), lightN);
     float wrapNdotL = saturate(0.5 + mainNdotL_xz - 0.5 * mainNdotL_xz * mainNdotL_xz);
-    float cfXZLen = rsqrt(RURI_MATRIX_I_V[2].x * RURI_MATRIX_I_V[2].x + RURI_MATRIX_I_V[2].z * RURI_MATRIX_I_V[2].z);
-    float camLightDotEye = -(ruriData.adjXZ_x * (cfXZLen * RURI_MATRIX_I_V[2].x) + ruriData.adjXZ_z * (cfXZLen * RURI_MATRIX_I_V[2].z));
-    float camLightFacing = (1.0 - _CharacterParams12.x) * saturate(camLightDotEye);
+    float camLightFacing = (1.0 - _CharacterParams12.x) * ruriData.camLightDot;
     float NdotV = dot(ruriData.V, lightN);
     float edgeT = saturate((-abs(NdotV) + 0.4) * 5.0);
     float edgeFresnel = edgeT * edgeT * (3.0 - 2.0 * edgeT);
-    float diffColorLum = Luminance(diffColor);
-    float brightT = saturate((0.1 - diffColorLum) * 16.666);
+    float brightT = saturate((0.1 - diffLum) * 16.666);
     float brightnessGate = brightT * brightT * (3.0 - 2.0 * brightT);
     vec3 subsurfSpec = brightnessGate * edgeFresnel * camLightFacing * wrapNdotL * (blendedLightCol * blendedLightInt) * max(diffColor, 0.15);
     // 同上:自发光组的门是 _EYE_HIGHLIGHT。_EMISSION 的项在**同一个括号内**、乘 alphaPremult 之前
@@ -2386,33 +2331,30 @@ void Endfield_Hair(inout RuriData ruriData, CharaVaryings input_, inout RuriGBuf
     vec3 bitWS = cross(nrmWS, tanWS) * input_.tangentWS.w;
     vec3 N;
     vec3 specN;
-    if (_UseSpecBumpMap && _UseBumpMap)
+    if (_UseBumpMap)
     {
         vec4 nrmSmp = texture(_SplitNormalMap, uv);
         float dnX = (nrmSmp.x * 2.0 - 1.0) * _BumpScale;
         float dnY = (nrmSmp.y * 2.0 - 1.0) * _BumpScale;
         float dnZ = max(sqrt(1.0 - saturate(dnX * dnX + dnY * dnY)), 1e-16);
         N = faceSign * ruriNormalize(dnX * tanWS + dnY * bitWS + dnZ * nrmWS);
-        float snX = (nrmSmp.z * 2.0 - 1.0) * _SpecBumpScale;
-        float snY = (nrmSmp.w * 2.0 - 1.0) * _SpecBumpScale;
-        float snZ = max(sqrt(1.0 - saturate(snX * snX + snY * snY)), 1e-16);
-        specN = ruriNormalize(snX * tanWS + snY * bitWS + snZ * nrmWS);
-    }
-    else
-        if (_UseBumpMap)
+        if (_UseSpecBumpMap)
         {
-            vec4 nrmSmp = texture(_SplitNormalMap, uv);
-            float dnX = (nrmSmp.x * 2.0 - 1.0) * _BumpScale;
-            float dnY = (nrmSmp.y * 2.0 - 1.0) * _BumpScale;
-            float dnZ = max(sqrt(1.0 - saturate(dnX * dnX + dnY * dnY)), 1e-16);
-            N = faceSign * ruriNormalize(dnX * tanWS + dnY * bitWS + dnZ * nrmWS);
-            specN = N;
+            float snX = (nrmSmp.z * 2.0 - 1.0) * _SpecBumpScale;
+            float snY = (nrmSmp.w * 2.0 - 1.0) * _SpecBumpScale;
+            float snZ = max(sqrt(1.0 - saturate(snX * snX + snY * snY)), 1e-16);
+            specN = ruriNormalize(snX * tanWS + snY * bitWS + snZ * nrmWS);
         }
         else
         {
-            N = faceSign * nrmWS;
             specN = N;
         }
+    }
+    else
+    {
+        N = faceSign * nrmWS;
+        specN = N;
+    }
     vec3 fresnelEmission = float3(0.0, 0.0, 0.0);
     vec3 shadowAlbedo = albedo;
     if (_EnableStylizedFresnel)
@@ -2451,12 +2393,9 @@ void Endfield_Hair(inout RuriData ruriData, CharaVaryings input_, inout RuriGBuf
     //    真源 characternpr_hair 里既没有任何 `*Darken*` 属性、也没有 `_CharacterParams10`,
     //    连那段数学的常数指纹 `2.857142925262451171875` 在全部 367 个 hair 变体里都是 0 命中。
     //    已覆盖删除 —— 等价于 darken 恒为 0(albedo/shadowColor 原样、scale=1)。
-    vec3 darkenedAlbedo = albedo;
-    vec3 darkenedShadowColor = shadowColor;
-    float darkenedScale = 1.0;
-    vec3 diffColor = darkenedAlbedo * 0.96;
+    vec3 diffColor = albedo * 0.96;
     float dielSpec = specScale * 0.04;
-    vec3 shadowDiff = darkenedShadowColor * 0.96;
+    vec3 shadowDiff = shadowColor * 0.96;
     float diffColorLum = Luminance(diffColor);
     Light mainLight = ruriData.mainLight;
     vec2 ssShadowMask = LoadScreenSpaceShadowMask(ruriData.normalizedScreenSpaceUV, ruriData.positionWS);
@@ -2512,7 +2451,7 @@ void Endfield_Hair(inout RuriData ruriData, CharaVaryings input_, inout RuriGBuf
     float TdotH2 = dot(shiftedT2, H);
     float sinTH2 = max(sqrt(1.0 - TdotH2 * TdotH2), 0.0001);
     float strand2Exp = trunc(max(1.0 - _AnisotropyRange2, 0.0) * 200.0);
-    vec3 strand2Spec = darkenedScale * (edgeFade * exp2(log2(sinTH2) * strand2Exp)) * ((1.0 - roughness) * _AnisotropyColor2.rgb);
+    vec3 strand2Spec = (edgeFade * exp2(log2(sinTH2) * strand2Exp)) * ((1.0 - roughness) * _AnisotropyColor2.rgb);
     float lineMod = 1.0;
     if (_SpecularLine)
     {
@@ -2532,7 +2471,7 @@ void Endfield_Hair(inout RuriData ruriData, CharaVaryings input_, inout RuriGBuf
     float lineSatLitLum = Luminance(lineSatLit);
     float lineSatFactor = lineMod * (1.0 - _LineSaturation) + _LineSaturation;
     vec3 diffContrib = lineSatFactor * (lineSatLit - lineSatLitLum) + lineSatLitLum;
-    vec3 anisoSpec = darkenedScale * dielSpec * strand1Spec * _AnisotropyIntensity * 5.0 + lerp(strand2Spec, float3(0, 0, 0), strand1Max);
+    vec3 anisoSpec = dielSpec * strand1Spec * _AnisotropyIntensity * 5.0 + lerp(strand2Spec, float3(0, 0, 0), strand1Max);
     vec3 specContrib = specAmbInt * fullDiff * anisoSpec * _CharacterParams13.w;
     vec3 combined = diffContrib + specContrib;
     float combinedLum = Luminance(combined);
@@ -2554,7 +2493,7 @@ void Endfield_Hair(inout RuriData ruriData, CharaVaryings input_, inout RuriGBuf
     if (_UseEmission)
         litColor += ruriRead_EmissionMap(uv).rgb * _EmissionColor.rgb * _EmissionBrightness * alphaPremul;
     litColor += fresnelEmission * alphaPremul;
-    litColor = Endfield_HairPunctualLights(litColor, ruriData.positionWS, ruriData.normalizedScreenSpaceUV, N, faceSign * nrmWS, flatDir, ruriData.V, ruriData.camFwd, nprDiff, diffColor, shadowDiff, float3(dielSpec, dielSpec, dielSpec), shiftedT1, specScale, edgeFade, darkenedScale, alphaPremul, castShadow, screenUV, viewNDir * float2(aspect, 1.0), input_.positionNDC.w);
+    litColor = Endfield_HairPunctualLights(litColor, ruriData.positionWS, ruriData.normalizedScreenSpaceUV, N, faceSign * nrmWS, flatDir, ruriData.V, ruriData.camFwd, nprDiff, diffColor, shadowDiff, float3(dielSpec, dielSpec, dielSpec), shiftedT1, specScale, edgeFade, 1.0, alphaPremul, castShadow, screenUV, viewNDir * float2(aspect, 1.0), input_.positionNDC.w);
     if (_EnableVFXColorAdjustment > 0.5)
         litColor = VFXColorAdjust(litColor, saturate(dot(N, ruriData.V)), 1.0);
     vec3 finalColor = litColor * _ExposureWithMiscParams.y;
@@ -2580,7 +2519,7 @@ vec3 Shell_DyeBlend(vec2 uv, vec3 albedo)
     if (!_FurDyeEnable)
         return albedo;
     vec2 dyeUV = Shell_SourceUv(uv) * _FurDyeMap_ST.xy + _FurDyeMap_ST.zw;
-    vec3 dyeSmp = _FurDyeMap.Sample(sampler_BaseMap, dyeUV).rgb;
+    vec3 dyeSmp = ruriSampleSrgb(_FurDyeMap, dyeUV).rgb;
     vec3 screenBlend = 1.0 - (1.0 - albedo) * (1.0 - dyeSmp);
     return lerp(albedo, screenBlend, _FurDyeIntensity);
 }
@@ -2591,7 +2530,7 @@ void Shell_SampleSurface(vec2 uv, float shellIdx, vec3 V, vec3 normalWS_raw, out
     float furShellNoise = (frac(sin(dot(float2(shellIdx, shellIdx), float2(12.9898, 78.233))) * 43758.5469) * 2.0 - 1.0) * _FurNoise * 0.05;
     vec2 furDirOffset = float2((furDirSmp.x * 2.0 - 1.0) * _FurDirMapEnable * _FurFlowBaseStrength + furShellNoise, (furDirSmp.y * 2.0 - 1.0) * _FurDirMapEnable * _FurFlowBaseStrength + furShellNoise);
     vec2 furSampleUV = float2((uv.x - shellIdx * furDirOffset.x) * _FurMap_ST.x + _FurMap_ST.z, (uv.y - shellIdx * furDirOffset.y) * _FurMap_ST.x + _FurMap_ST.w);
-    furSample = _FurMap.Sample(sampler_BaseMap, furSampleUV).x;
+    furSample = texture(_FurMap, furSampleUV).x;
     float cutoff = shellIdx * (_FurCutoffEnd - _FurCutoffStart) + _FurCutoffStart;
     float cutoffSharp = lerp(cutoff, sqrt(cutoff), _FurSharpen);
     float cutLo = max(cutoffSharp - 0.25, 0.0);
@@ -2646,12 +2585,12 @@ void EnvBRDF_Endfield(float NdotV, float roughSq, out float dfgX, out float dfgY
     float NdotV2 = NdotV * NdotV;
     float NdotV3 = NdotV * NdotV2;
     float roughSq6 = roughSq * roughSq * roughSq;
-    vec2 numX = float2(dot(float2(3.32707, 1.0), float2(NdotV, 0.0365463)), dot(float2(-9.04756, 1.0), float2(NdotV, 9.0632)));
-    vec3 denX = float3(dot(float3(3.59685, -1.36772, 1.0), float3(NdotV2, NdotV3, 1.0)), dot(float3(-16.3174, 1.0, 9.22949), float3(NdotV2, 9.04401, NdotV3)), dot(float3(1.0, 19.7886, -20.2123), float3(5.56589, NdotV2, NdotV3)));
-    dfgX = dot(numX, float2(1.0, roughSq)) / dot(denX, float3(1.0, roughSq, roughSq6));
-    vec2 numY = float2(dot(float2(-1.28514, 1.0), float2(NdotV, 0.99044)), dot(float2(1.0, -0.755907), float2(1.29678, NdotV)));
-    vec3 denY = float3(dot(float3(2.92338, 59.4188, 1.0), float3(NdotV, NdotV3, 1.0)), dot(float3(1.0, -27.0302, 222.592), float3(20.3225, NdotV, NdotV3)), dot(float3(626.13, 316.627, 1.0), float3(NdotV, NdotV3, 121.563)));
-    dfgY = dot(numY, float2(1.0, roughSq)) / dot(denY, float3(1.0, roughSq, roughSq6));
+    float numX = (3.32707 * NdotV + 0.0365463) + (-9.04756 * NdotV + 9.0632) * roughSq;
+    float denX = (3.59685 * NdotV2 - 1.36772 * NdotV3 + 1.0) + (-16.3174 * NdotV2 + 9.04401 + 9.22949 * NdotV3) * roughSq + (5.56589 + 19.7886 * NdotV2 - 20.2123 * NdotV3) * roughSq6;
+    dfgX = numX / max(denX, 1e-6);
+    float numY = (-1.28514 * NdotV + 0.99044) + (1.29678 - 0.755907 * NdotV) * roughSq;
+    float denY = (2.92338 * NdotV + 59.4188 * NdotV3 + 1.0) + (20.3225 - 27.0302 * NdotV + 222.592 * NdotV3) * roughSq + (626.13 * NdotV + 316.627 * NdotV3 + 121.563) * roughSq6;
+    dfgY = numY / max(denY, 1e-6);
 }
 
 vec3 IBL_SplitSumCombine(vec3 cubeSample, float NdotV_spec, float roughness, vec3 specRampEnv, float ambIntensity, vec3 ambCol)
@@ -2670,7 +2609,7 @@ vec3 IBL_SpecularSplitSum_Endfield_Probe(vec3 V, vec3 N, float NdotV_spec, float
 {
     vec3 reflDir = reflect(-V, N);
     float cubeMip = log2(max(roughnessRaw, 0.001)) * 1.2 + 5.0;
-    vec4 cubeEnc = RuriSpecCube0.SampleLevel(samplerRuriSpecCube0, reflDir, cubeMip);
+    vec4 cubeEnc = vec4(0.2158605, 0.2158605, 0.2158605, 0.5);
     vec3 cubeSample = DecodeHDREnvironment(cubeEnc, RuriSpecCube0HDR);
     return IBL_SplitSumCombine(cubeSample, NdotV_spec, roughness, specRampEnv, ambIntensity, ambCol);
 }
@@ -2857,7 +2796,7 @@ void Endfield_VFX(inout RuriData ruriData, CharaVaryings input_, inout RuriGBuff
         disturb.y = (isNormalMode ? mad(disturbSample.y, 2.0, -1.0) * _DisturbUIntensity1 : biDisturb * _DisturbVIntensity1);
     }
     vec2 mainUV = ComputeVFXUV_Endfield(uv0, uv1, _BaseMapUVWeights, _BaseMapUVSpeed, time, custom1X, _BaseMapUVRotateMat, _BaseMap_ST, disturb, _BaseMapUseDisturb);
-    vec4 mainSample = _BaseMap.Sample(sampler_LinearRepeat, mainUV);
+    vec4 mainSample = ruriRead_BaseMap(mainUV);
     float mainAlpha = lerp(mainSample.a, mainSample.r, _UseMainTexAsAlpha);
     float baseAlpha = lerp(input_.color.a, 1.0, _DisableVertColor) * _TintColor.a * _TintColorAlpha * mainAlpha;
     float maskAlpha = 1.0;
@@ -2975,7 +2914,7 @@ void SilkStockingsSurface(float wetness, float baseAlpha, vec3 N, vec3 V, float 
     float wetSpecular = _SilkStockingsSpecularInt * lerp(_SilkStockingsSpecularMinAtMinWetness, 1.0, wetness);
     if (_SilkStockingsAdvance > 0.5)
     {
-        vec4 mask = _SilkStockingsMask.Sample(sampler_LinearRepeat, uv);
+        vec4 mask = texture(_SilkStockingsMask, uv);
         roughnessOverride = lerp(perceptualRoughness, 1.0 - mask.z, wetness);
         specularIntensity = wetSpecular * mask.x;
         anisoDirection = clamp(mad(mask.y, 2.0, -1.0), -0.949999988079071044921875, 0.949999988079071044921875);
@@ -3029,7 +2968,7 @@ float POM_Tatarchuk(vec2 uv, vec3 V, vec3 normalWS_raw, vec3 tangentDir, float t
     bool pxHit = false;
     for (float pxi = 0; pxi < pxSteps + 1.0; pxi += 1.0)
     {
-        float pxTexH = _ParallaxTex.SampleGrad(sampler_PointClamp, pxUV + pxAccum, pxDxUV, pxDyUV).r;
+        float pxTexH = ruriRead_ParallaxTex(pxUV + pxAccum).r;
         if (pxLayerH < pxTexH)
         {
             pxHitH = pxTexH;
@@ -3093,7 +3032,7 @@ vec3 IBL_SpecularSplitSum_Endfield(vec3 V, vec3 N, float NdotV_spec, float rough
 {
     vec3 reflDir = reflect(-V, N);
     float cubeMip = log2(max(roughnessRaw, 0.001)) * 1.2 + 5.0;
-    vec3 cubeSample = _CharMaxCubemap.SampleLevel(sampler_CharMaxCubemap, reflDir, cubeMip).rgb;
+    vec3 cubeSample = vec4(0.2158605, 0.2158605, 0.2158605, 0.5).rgb;
     return IBL_SplitSumCombine(cubeSample, NdotV_spec, roughness, specRampEnv, ambIntensity, ambCol);
 }
 
@@ -3101,7 +3040,7 @@ vec3 BRDF_ClearCoat_IBL_Burley(vec3 V, vec3 ccN, float ccPercRough, float ccAlph
 {
     vec3 ccReflDir = reflect(-V, ccN);
     float ccCubeMip = log2(max(ccPercRough, 0.001)) * 1.2 + 5.0;
-    vec3 ccCubeSmp = _CharMaxCubemap.SampleLevel(sampler_CharMaxCubemap, ccReflDir, ccCubeMip).rgb;
+    vec3 ccCubeSmp = vec4(0.2158605, 0.2158605, 0.2158605, 0.5).rgb;
     float ccNdotV_ibl = saturate(dot(ccN, V));
     float ccDfgX;
     float ccDfgY;
@@ -3289,12 +3228,13 @@ void Endfield_LiquidAg(inout RuriData ruriData, CharaVaryings input_, inout Ruri
 void Endfield_Standard(inout RuriData ruriData, CharaVaryings input_, inout RuriGBufferData outputData, float faceSign)
 {
     vec3 N = SampleNormalMap(input_.uv, input_.normalWS, input_.tangentWS, faceSign);
+    vec3 geomN = faceSign * ruriNormalize(input_.normalWS);
     vec3 fresnelEmission = float3(0.0, 0.0, 0.0);
     vec3 shadowAlbedo = ruriData.albedo;
     if (_EnableStylizedFresnel)
     {
         vec3 fresnelColour;
-        float fresnelMask = StylizedFresnelMask(input_.uv, input_.uv1.xy, ruriData.V, (_StylizedFresnelUseNormalMap ? N : faceSign * ruriNormalize(input_.normalWS)), fresnelColour);
+        float fresnelMask = StylizedFresnelMask(input_.uv, input_.uv1.xy, ruriData.V, (_StylizedFresnelUseNormalMap ? N : geomN), fresnelColour);
         shadowAlbedo = lerp(ruriData.albedo, fresnelColour, fresnelMask * _StylizedFresnelShadow);
         ruriData.albedo = lerp(ruriData.albedo, fresnelColour, fresnelMask);
         fresnelEmission = fresnelColour * (fresnelMask * _StylizedFresnelColor.a);
@@ -3309,7 +3249,7 @@ void Endfield_Standard(inout RuriData ruriData, CharaVaryings input_, inout Ruri
     if (_ClearCoat)
     {
         ccMask = ruriRead_ClearCoatMask(input_.uv).r;
-        ccN = lerp(faceSign * ruriNormalize(input_.normalWS), N, _ClearCoatNormalMode);
+        ccN = lerp(geomN, N, _ClearCoatNormalMode);
         ccPercRough = 1.0 - _ClearCoatSmoothness;
         ccAlpha = max(ccPercRough * ccPercRough, 0.0078125);
         ccF0 = mad(_ClearCoatMetallic, 0.96, 0.04) * _ClearCoatColor.rgb;
@@ -3368,9 +3308,8 @@ void Endfield_Standard(inout RuriData ruriData, CharaVaryings input_, inout Ruri
     float ggxNdotV;
     vec3 ggxH;
     float ggxNdotH;
-    float ggxTermBase = BRDF_GGX_Stylized_Endfield(N, ruriData.V, ruriData.adjustedLightDir, ruriData.camFwd, alpha2, ggxD_raw, ggxNdotV, ggxH, ggxNdotH);
+    float ggxTerm = BRDF_GGX_Stylized_Endfield(N, ruriData.V, ruriData.adjustedLightDir, ruriData.camFwd, alpha2, ggxD_raw, ggxNdotV, ggxH, ggxNdotH);
     float roughSq4 = alpha2 * alpha2;
-    float ggxTerm = clamp(ggxD_raw * 0.5 / (ggxNdotV * 2.0 + alpha2 + 1e-4) - HALF_MIN, 0.0, 20.0);
     if (_SilkStockings)
     {
         float ph_ndf = BRDF_AnisotropicNDF_SilkStockings_Endfield(N, ruriData.V, ggxH, input_.tangentWS.xyz, input_.tangentWS.w, alpha2, -SilkStockingsAnisoSplit(silkAnisoDirection, silkCoverage));
@@ -3394,13 +3333,14 @@ void Endfield_Standard(inout RuriData ruriData, CharaVaryings input_, inout Ruri
     }
     vec3 mainLit = ((_ClearCoat) ? (fullDiff * nprDiff * alphaPremul * ccDiffScale + (specAmbInt * fullDiff) * (ggxTerm * specRampColor * ccBaseScale * ccBaseScale + ccSpecDir) * _CharacterParams13.w) : (fullDiff * nprDiff * alphaPremul + (specAmbInt * fullDiff) * (ggxTerm * specRampColor) * _CharacterParams13.w));
     float mainLitLum = Luminance(mainLit);
+    float rawNdotV = dot(ruriData.V, N);
     vec3 skinDir = ComputeSkinDir(ruriData.camFwd);
     float skinShadow = min(min(saturate(dot(flatDir, skinDir) + 1.0), ruriData.occlusion), ssShadowMask.y);
-    vec3 skinSpec = ComputeSkinSpec(skinDir, N, diffColor, skinShadow, ComputeSkinSmoothFalloff(dot(ruriData.V, N)));
+    vec3 skinSpec = ComputeSkinSpec(skinDir, N, diffColor, skinShadow, ComputeSkinSmoothFalloff(rawNdotV));
     float camLightFacing = (1.0 - _CharacterParams12.x) * ruriData.camLightDot;
     vec3 subsurfSpec = BRDF_SubsurfaceSpec_Endfield(N, ruriData.V, ruriData.adjXZ_x, ruriData.adjXZ_z, ruriData.adjXZLen, camLightFacing, ruriData.occlusion, diffColorLum, diffColor, blendedLightCol * blendedLightInt);
     float cubeAmbInt = ambDiffInt * (clamp(ruriData.exposure, 0.5, 1.5) * _CharacterParams0.w);
-    vec3 envNormal = faceSign * ruriNormalize(input_.normalWS);
+    vec3 envNormal = geomN;
     float envNdotV = saturate(dot(envNormal, ruriData.V));
     float envAlpha = roughnessF * roughnessF;
     vec3 cubemapContrib;

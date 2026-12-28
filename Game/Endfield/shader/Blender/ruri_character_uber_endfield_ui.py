@@ -365,7 +365,6 @@ NAMES = (
     '_EmissionMap',
     '_OutlineMask',
     '_HairBrowMask',
-    '_RMOSMap',
     '_OffsetTex',
     '_OffsetMaskTex',
     '_EmissionTex',
@@ -854,7 +853,6 @@ def annotations(kit, stack):
     a['p_EmissionMap'] = bpy.props.PointerProperty(type=bpy.types.Image, name='Emission', description='自发光贴图:RGB 决定哪里发什么颜色的光,黑色处不发光。\nA: 游戏里的「发光呼吸」功能会读它,Blender 里目前没有对应效果。\n_EmissionMap', update=kit.image_writer(stack, '_EmissionMap'))
     a['p_OutlineMask'] = bpy.props.PointerProperty(type=bpy.types.Image, name='Outline Mask', description='描边遮罩(非颜色数据,通常用 UV 展开的平面画):红色通道画粗细,绿色通道画深度偏移。\nR: 描边粗细倍率:白 = 完整粗细,黑 = 没有描边,中间灰度 = 按比例变细;不想描边的地方(比如脸上的刘海边、贴身衣缝)画黑。\nG: 深度偏移倍率:白 = 按「Outline Offset Z」的值把描边推远,黑 = 不推。\n_OutlineMask', update=kit.image_writer(stack, '_OutlineMask'))
     a['p_HairBrowMask'] = bpy.props.PointerProperty(type=bpy.types.Image, name='Hair Brow Mask', description='游戏里的参数,Blender 里暂时没有对应效果,这里只记录数值,改它不会改变画面。\n_HairBrowMask', update=kit.image_writer(stack, '_HairBrowMask'))
-    a['p_RMOSMap'] = bpy.props.PointerProperty(type=bpy.types.Image, name='RMOS Map (R=Rough G=Metal B=Occ A=Spec)', description='通用管线的粗糙度、金属度、遮蔽、高光打包贴图。眉毛着色最后不读它,改它不会改变画面。\nR: 粗糙度。\nG: 金属度。\nB: 遮蔽。\nA: 高光强度。\n_RMOSMap', update=kit.image_writer(stack, '_RMOSMap'))
     a['p_OffsetTex'] = bpy.props.PointerProperty(type=bpy.types.Image, name='Offset Tex', description='游戏里的参数,Blender 里暂时没有对应效果,这里只记录数值,改它不会改变画面。\n_OffsetTex', update=kit.image_writer(stack, '_OffsetTex'))
     a['p_OffsetMaskTex'] = bpy.props.PointerProperty(type=bpy.types.Image, name='Offset Mask Tex', description='游戏里的参数,Blender 里暂时没有对应效果,这里只记录数值,改它不会改变画面。\n_OffsetMaskTex', update=kit.image_writer(stack, '_OffsetMaskTex'))
     a['p_EmissionTex'] = bpy.props.PointerProperty(type=bpy.types.Image, name='Emission Tex', description='游戏里的参数,Blender 里暂时没有对应效果,这里只记录数值,改它不会改变画面。\n_EmissionTex', update=kit.image_writer(stack, '_EmissionTex'))
@@ -931,9 +929,7 @@ def draw_Eyebrow(kit, layout, material, p):
     g0 = kit.group(root, p, '基础', '基础', 0, None, True)
     if g0 is not None:
         kit.texture(g0, p, 'p_BaseMap', 'Albedo', 't_BaseMap', 'o_BaseMap')
-        kit.texture(g0, p, 'p_BumpMap', 'Normal Map', None, None)
         kit.texture(g0, p, 'p_EmissionMap', 'Emission', None, None)
-        kit.texture(g0, p, 'p_RMOSMap', 'RMOS Map (R=Rough G=Metal B=Occ A=Spec)', None, None)
         kit.prop(g0, p, 'p_BaseColor', 'Color')
         kit.prop(g0, p, 'p_BumpScale', 'Scale')
         kit.prop(g0, p, 'p_RoughnessIntensity', 'Roughness Intensity')
@@ -953,7 +949,6 @@ def draw_Eyebrow(kit, layout, material, p):
         kit.prop(g1, p, 'c_Cull', 'Render Face')
     g2 = kit.group(root, p, 'PBR 基础', 'PBR 基础', 0, None, True)
     if g2 is not None:
-        kit.texture(g2, p, 'p_MetallicGlossMap', 'RGBA:Metal,Spec,Shadow,Smooth', None, None)
         kit.prop(g2, p, 'p_UseMetallicGlossMap', 'Use MetallicGlossMap')
         kit.prop(g2, p, 'p_Metallic', 'Metallic')
         kit.prop(g2, p, 'p_Specular', 'Specular Scale')
@@ -1703,8 +1698,6 @@ def draw_Hair(kit, layout, material, p):
             kit.prop(g3, p, 'p_BumpScale', 'Scale')
         if not (not p.p_UseBumpMap):
             kit.prop(g3, p, 'p_UseSpecBumpMap', 'Split Diffuse / Specular Normal')
-        if not (not p.p_UseBumpMap or p.p_UseSpecBumpMap):
-            kit.texture(g3, p, 'p_BumpMap', 'Normal Map', None, None)
         if not (not p.p_UseSpecBumpMap):
             kit.texture(g3, p, 'p_SplitNormalMap', 'Hair Normal Map', None, None)
         if not (not p.p_UseSpecBumpMap):
@@ -1800,6 +1793,9 @@ def draw_Hair(kit, layout, material, p):
             kit.prop(u13, p, 'c_BlendMode', 'Blend Type')
         if not (p.p_SurfaceType == 0.0):
             kit.prop(u13, p, 'c_TransparentDepthWrite', 'Transparent Depth Write')
+        kit.label(u13, 'PBRInput')
+        if not (not p.p_UseBumpMap or p.p_UseSpecBumpMap):
+            kit.texture(u13, p, 'p_BumpMap', 'Normal Map', None, None)
         kit.label(u13, 'UseVATMap')
         kit.prop(u13, p, 'p_UseVATMap', 'UseVATMap')
         kit.texture(u13, p, 'p_AnimationTexture', 'Animation Texture', None, None)

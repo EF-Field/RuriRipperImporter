@@ -1,6 +1,6 @@
 """Ruri Blender 材质栈运行时(生成物,勿手改)。
 
-本平台产物同批同 stamp(587011eee3e3229a):每个生成栈一个 <栈名>.blend(模板节点组库,codegen 期
+本平台产物同批同 stamp(65be755c8b5a25a6):每个生成栈一个 <栈名>.blend(模板节点组库,codegen 期
 headless 物化),外加包清单 RuriManifest.json(管线映射 pipeline + 全部栈清单 stacks;导入时把
 stacks 载入为 MANIFESTS,每条自带它的 blend 文件名与组名单),外加**全平台唯一的**本文件
 (平台 ruri_endfield 的包入口)—— 运行时。
@@ -653,6 +653,8 @@ def _swap_image(node, real, images):
         _fix_two_channel_layout(real)
     if node.get(OWN_SAMPLER_KEY):
         _apply_own_sampler(node, _sampler_image(node, real, images))
+    elif node.get(LEVEL_ZERO_KEY) and node.get(DECLARED_SAMPLER_KEY):
+        _apply_declared_sampler(node, real)
 
 
 def _set_neutral_image(node, neutral, images):
@@ -660,6 +662,8 @@ def _set_neutral_image(node, neutral, images):
     node.image = neutral
     if node.get(OWN_SAMPLER_KEY):
         _apply_own_sampler(node, _sampler_image(node, neutral, images))
+    elif node.get(LEVEL_ZERO_KEY) and node.get(DECLARED_SAMPLER_KEY):
+        _apply_declared_sampler(node, neutral)
 
 
 def _retire_materials(replaced, doomed=()):
@@ -703,12 +707,22 @@ def _own_sampler_state(image):
 _DECLARED_WRAP = {'REPEAT': 'repeat', 'EXTEND': 'clamp', 'MIRROR': 'mirror'}
 # 图节点上的这一格:这枚节点兑现的是真源的显式 LOD 采样(SampleLevel,只取 0 级);值 = 它读纹素域尺寸的那枚节点的标签。
 LEVEL_ZERO_KEY = 'ruri_level_zero'
+# 图节点上的这一格:非自带采样器的显式 LOD 节点声明的 (wrap, point),换真图/退中性占位时按尺寸重新切换 TUBE/FLAT。
+DECLARED_SAMPLER_KEY = 'ruri_declared_sampler'
 # 寻址子图的节点上:它属于哪枚图节点(图节点的名字)。
 AXIS_ADDRESSING_KEY = 'ruri_axis_addressing'
 # 寻址子图里接坐标源的那一枚拆分节点:拆子图时从它找回原来的坐标源。
 ADDRESSING_ENTRY_KEY = 'ruri_addressing_entry'
 # 图节点上:坐标口前现有的寻址子图是照什么建的(空 = 没有子图);相同就不拆不建。
 ADDRESSING_STATE_KEY = 'ruri_addressing'
+
+
+def _apply_declared_sampler(node, image):
+    """非自带采样器的显式 LOD 节点按声明的 (wrap, point) 重设采样状态。"""
+    spec = node.get(DECLARED_SAMPLER_KEY)
+    if spec:
+        wrap, pt = spec.split('|')
+        _apply_sampler(node, wrap, wrap, pt == '1', image)
 
 
 def _apply_own_sampler(node, image):
@@ -736,7 +750,8 @@ def _apply_sampler(node, wrap_u, wrap_v, point, image):
     interpolation = 'Closest' if point else 'Linear'
     if node.interpolation != interpolation:
         node.interpolation = interpolation
-    level_zero = node.get(LEVEL_ZERO_KEY) is not None and not point
+    level_zero = (node.get(LEVEL_ZERO_KEY) is not None and not point
+                  and not (image is not None and image.size[0] <= 1 and image.size[1] <= 1))
     if node.get(LEVEL_ZERO_KEY) is not None:
         projection = 'TUBE' if level_zero else 'FLAT'
         if node.projection != projection:
@@ -1130,11 +1145,96 @@ def _light_evaluation(g, position):
     return node
 
 
+_LAST_LIGHT_PROFILE = [None]
+
+
+def _carried_level_globals():
+    """当前场景/世界/视图层上实际携带的自定义属性名集合(不含 _ 私有前缀)。"""
+    carried = set()
+    try:
+        scene = getattr(bpy.context, 'scene', None)
+    except Exception:
+        scene = None
+    if scene is None:
+        return frozenset()
+    for owner in (scene, getattr(scene, 'world', None), getattr(bpy.context, 'view_layer', None)):
+        if owner is None:
+            continue
+        try:
+            for key in owner.keys():
+                carried.add(str(key))
+        except Exception:
+            pass
+    return frozenset(carried)
+
+
+def _active_view_layer_aovs():
+    """当前场景各视图层实际登记的 AOV 名集合。"""
+    aovs = set()
+    try:
+        scene = getattr(bpy.context, 'scene', None)
+    except Exception:
+        scene = None
+    if scene is None:
+        return frozenset()
+    for vl in getattr(scene, 'view_layers', ()):
+        for aov in getattr(vl, 'aovs', ()):
+            aovs.add(str(aov.name))
+    return frozenset(aovs)
+
+
+def _scene_light_profile():
+    """扫描场景灯集合与视口/渲染通道状态,返回 (has_punctual, has_spot, has_shadow, single_sun_direct)。
+    single_sun_direct 仅当场景恰好 1 盏可见 Sun(diffuse_factor==1)、无非太阳灯、无独立 emit/diffuse_direct 通道、
+    且无处于 Material Preview 且关闭场景灯的 3D 视口时为 True:此时 unlit + (lit - unlit) == lit,可省略 Emission(unlit)。"""
+    has_punctual = False
+    has_spot = False
+    has_shadow = False
+    sun_count = 0
+    sun_diffuse_unit = True
+    for obj in bpy.data.objects:
+        if obj.type != 'LIGHT' or obj.data is None:
+            continue
+        ldata = obj.data
+        if ldata.type != 'SUN':
+            has_punctual = True
+            if ldata.type == 'SPOT':
+                has_spot = True
+        elif not obj.hide_viewport and not obj.hide_render:
+            sun_count += 1
+            if abs(float(getattr(ldata, 'diffuse_factor', 1.0)) - 1.0) >= 1e-6:
+                sun_diffuse_unit = False
+        if getattr(ldata, 'use_shadow', False):
+            has_shadow = True
+    separate_passes = any(
+        bool(getattr(vl, 'use_pass_emit', False) or getattr(vl, 'use_pass_diffuse_direct', False))
+        for sc in bpy.data.scenes for vl in sc.view_layers
+    )
+    preview_no_scene_lights = False
+    for scr in bpy.data.screens:
+        for area in scr.areas:
+            if area.type != 'VIEW_3D':
+                continue
+            for sp in area.spaces:
+                if sp.type == 'VIEW_3D' and sp.shading.type == 'MATERIAL' and not sp.shading.use_scene_lights:
+                    preview_no_scene_lights = True
+                    break
+            if preview_no_scene_lights:
+                break
+        if preview_no_scene_lights:
+            break
+    single_sun_direct = (
+        not has_punctual and sun_count == 1 and sun_diffuse_unit
+        and not separate_passes and not preview_no_scene_lights
+    )
+    return (has_punctual, has_spot, has_shadow, single_sun_direct)
+
+
 def _cone_ramp(g, position):
     """聚光锥在这个位置上的线性斜坡 t = saturate((cos θ - cos 外角/2) / (cos 内角/2 - cos 外角/2)),点光与方向光恒 1。
-    原生 Mask = 截止窗口 × smoothstep(t),两样乘在一起;同一条光线上离灯心 1/256 截止距离的那一点截止窗口恰为 1
-    ((1/256)⁴ 在单精度里被 1 吞掉)而方向不变,那里的 Mask 就是 smoothstep(t) 本身。反解 smoothstep:
-    t = ½ - sin(asin(1 - 2s) / 3)。"""
+    场景没有聚光灯时直接返回 1.0,省掉第二次 LightEvaluation 与三角反解。"""
+    if not _scene_light_profile()[1]:
+        return 1.0
     evaluation = _light_evaluation(g, position)
     key = ('cone_ramp', evaluation.as_pointer())
     hit = g._cse.get(key)
@@ -1172,13 +1272,15 @@ def _ruri_rp_attenuation(g, position):
 
 def _light_axes(g):
     """这一圈灯的三根轴(Blender 世界系):right = 灯的 +X、up = +Y、forward = -Z(Blender 的灯沿自己的 -Z 照)。
-    原生灯节点给不出灯的朝向:宿主在关卡陈述的灯上导入时烙下 LIGHT_FRAME_PROPERTY —— 世界旋转四元数的虚部
-    (x, y, z),实部取非负、按单位长还原 w = sqrt(1 - |xyz|²) —— 与剔除盒、cookie 矩形同属导入时的静态内容,
-    导入后再转这盏灯它不跟。没烙的灯读全零 = 单位旋转。读这三根轴的只有源管线的管光、雾聚光与 cookie,
-    三者都只在烙了逐灯参数的灯上成立。"""
+    没有灯携带逐灯参数(源管线盒/管光/cookie)时直接返回单位轴,省掉属性读取与四元数展开。"""
     hit = g._cse.get(('light_axes',))
     if hit is not None:
         return hit
+    carried = _host().carried_light_attributes()
+    if not any(name not in (_host().LIGHT_FADE_PROPERTY, _host().LIGHT_RANGE_EXCESS_PROPERTY) for name in carried):
+        axes = ((1.0, 0.0, 0.0), (0.0, 1.0, 0.0), (0.0, 0.0, -1.0))
+        g._cse[('light_axes',)] = axes
+        return axes
     rotation = _find_native_node(g, 'ShaderNodeAttribute', _host().LIGHT_FRAME_PROPERTY).outputs['Vector']
     x, y, z = g.sep(rotation)
     w = g.math('SQRT', g.math('MAXIMUM', g.math('SUBTRACT', 1.0, g.vmath('DOT_PRODUCT', rotation, rotation)), 0.0))
@@ -1357,9 +1459,10 @@ def _shadow_raycast(g, position):
 
 def _cap_shadow_attenuation(g, query, ctx):
     """这一圈灯的阴影衰减:原生 Shadow Raycast —— 虚拟阴影图 + 光追,逐灯、带柔度。
-    主光的询问在出口按主光身份门进账,答的就是方向光那一圈;附加光的询问住在附加光循环里
-    (RuriRP 的 AdditionalLightRealtimeShadow),每一圈答的就是那一圈的灯。"""
+    场景中没有任何开启投影的灯时直接返回 1.0,省掉整段 4-tap PCF 光线查询。"""
     _ = ctx
+    if not _scene_light_profile()[2]:
+        return {'': 1.0}
     shadow, _g, _b = g.sep(_shadow_raycast(g, query.get('position')).outputs['Color'])
     return {'': shadow}
 
@@ -1398,19 +1501,27 @@ def _cap_shadow_caster_pass(g, query, ctx):
 
 
 def _cap_additional_light_count(g, query, ctx):
-    """附加光盏数:恒 1。宿主的光循环已经在逐灯转圈,内核的附加光循环因此只需要
-    在**每一圈**里跑一次体 —— 那一圈的灯就是这一盏。盏数不接灯节点,循环结构才与灯无关。"""
+    """附加光盏数:场景没有非太阳灯时恒 0(编译器整段折掉附加光循环);否则恒 1(宿主光循环逐灯转圈)。"""
     _ = (g, query, ctx)
-    return {'': 1.0}
+    return {'': 1.0 if _scene_light_profile()[0] else 0.0}
 
 
 def _cap_punctual_light(g, query, ctx):
     """第 index 盏点光/聚光本身:宿主光循环这一圈的灯,index 恒 0(盏数恒 1,见 _cap_additional_light_count)。
-    灯心、颜色、锥斜坡(在询问给的位置上)与是不是聚光全是原生量,范围见 _light_range,三根轴是导入时烙下的朝向
-    (见 _light_axes);源内核拿它们按自己的衰减窗口、锥角平方、管光与 cookie 去算。镜面倍率答 1,与 RuriRP 宿主同答:
-    原生光循环读不到灯的 Specular 滑杆,它只乘在 Light Accumulation 的光泽口上。方向光那一圈颜色乘零 —— 它不是点光,
-    贡献走主光链。"""
+    场景没有非太阳灯时直接返回缺席零,避免引入无用的光循环节点与属性读取。"""
     _ = ctx
+    if not _scene_light_profile()[0]:
+        return {
+            'position': (0.0, 0.0, 0.0),
+            'color': (0.0, 0.0, 0.0),
+            'range': 0.0,
+            'cone': 0.0,
+            'spot': 0.0,
+            'right': (1.0, 0.0, 0.0),
+            'up': (0.0, 1.0, 0.0),
+            'forward': (0.0, 0.0, -1.0),
+            'specular': 1.0,
+        }
     light = _native_light(g)
     right, up, forward = _light_axes(g)
     return {
@@ -1453,9 +1564,16 @@ def _cap_source_light_parameters(g, query, ctx):
 
 def _cap_additional_light(g, query, ctx):
     """第 index 盏附加光:就是宿主光循环这一圈的灯,index 恒 0;方向与衰减在询问给的位置上求。
-    主光那一圈把距离衰减乘零 —— 它的贡献走主光链,绝不能在附加光项里再进账一遍。
-    阴影衰减恒 1:附加光不投影(内核无参附加光的语义)。"""
+    场景没有非太阳灯时直接返回零。"""
     _ = ctx
+    if not _scene_light_profile()[0]:
+        return {
+            'direction': (0.0, 0.0, 0.0),
+            'color': (0.0, 0.0, 0.0),
+            'distanceAttenuation': 0.0,
+            'shadowAttenuation': 1.0,
+            'layerMask': 0.0,
+        }
     position = query.get('position')
     light = _native_light(g)
     return {
@@ -1471,6 +1589,8 @@ def _cap_additional_light(g, query, ctx):
 def _cap_additional_light_kind(g, query, ctx):
     """第 index 盏附加光的灯型(0 方向光 / 1 点光,RuriRP 位置记录 w 的同一编码):这一圈灯的原生 is_sun 取反。"""
     _ = (query, ctx)
+    if not _scene_light_profile()[0]:
+        return {'': 0.0}
     return {'': g.math('SUBTRACT', 1.0, _light_builtin(g, 'is_sun'))}
 
 
@@ -1634,8 +1754,11 @@ CAP_BUILDERS = {
 # 答案读世界内容的能力(见 _world_sample):部件问了它们,换世界才要重接兑现面。
 WORLD_READING_CAPS = frozenset(('AmbientIrradiance', 'SpecularRadiance'))
 
-# 答案按文件里的灯带不带某一格属性建的能力(见 _camera_fade、_cap_source_light_parameters):灯带的参数种类变了才要重接。
-LIGHT_STATE_READING_CAPS = frozenset(('MainLight', 'AdditionalLight', 'PunctualLight', 'SourceLightParameters'))
+# 答案按文件里的灯带不带某一格属性或灯型/投影状态建的能力:灯状态变了自动重接。
+LIGHT_STATE_READING_CAPS = frozenset((
+    'MainLight', 'AdditionalLight', 'AdditionalLightCount', 'AdditionalLightKind',
+    'PunctualLight', 'SourceLightParameters', 'ShadowAttenuation',
+))
 
 # 能力身份 → 建图器(几何节点一条腿,顶点腿):(树, 场景, Y/Z 对调) → {叶: 接口 socket | 常量 | None(这一叶答不出)};
 # 整个返回 None = 本场景答不出。表里查不到 = 什么都不接,口停在能力自声明缺席值上并大声记账。
@@ -2122,6 +2245,24 @@ class Stack:
         """part 的接线面:段、跨段、终点、割点、循环、参数行与 Switch 条件读到的参数。"""
         return self.m['parts'][part]
 
+    def _use_static_globals(self, part):
+        spec = self.m['parts'][part]
+        static = spec.get('static_globals')
+        if not static:
+            return False
+        globals_list = spec.get('level_globals') or ()
+        return not (_carried_level_globals() & set(globals_list))
+
+    def part_spec(self, part, static_globals=None):
+        spec = self.m['parts'][part]
+        if static_globals is None:
+            static_globals = self._use_static_globals(part)
+        if static_globals and spec.get('static_globals'):
+            merged = dict(spec)
+            merged.update(spec['static_globals'])
+            return merged
+        return spec
+
     # ---- 取模板面(产物即库;缺组响亮拒绝,零现场重建退路) ----
 
     def group(self, name):
@@ -2355,6 +2496,7 @@ class Stack:
             _apply_own_sampler(nd, _sampler_image(nd, image, images))
         elif level_zero:
             wrap = _DECLARED_WRAP[fetch['extension']]
+            nd[DECLARED_SAMPLER_KEY] = '{0}|{1}'.format(wrap, 1 if fetch['point'] else 0)
             _apply_sampler(nd, wrap, wrap, fetch['point'], image)
         else:
             nd.extension = fetch['extension']
@@ -2603,6 +2745,15 @@ class Stack:
             if node.outputs[0].default_value != float(value):
                 node.outputs[0].default_value = float(value)
 
+    def _material_clips(self, part, floats):
+        spec = self.part(part)
+        if not spec.get('has_clip', '__clip' in (spec.get('finals') or {})):
+            return False
+        if spec.get('unconditional_clip'):
+            return True
+        return self.SHADOW_CLIP_SWITCHES is None or any(
+            float(self._record_float(floats, switch) or 0.0) > 0.5 for switch in self.SHADOW_CLIP_SWITCHES)
+
     def _declare_shadow_pass(self, mat):
         """真源 ShadowCaster 趟落到宿主的原生状态。那一趟只有一个 Cull 状态和材质开着的裁切,一个裁切都没开的材质没有片元要算:
         use_backface_culling_shadow 就是它的 Cull Back;use_transparent_shadow 一关,宿主拿缺省深度着色器画(eevee_shader.cc:1513),
@@ -2614,11 +2765,11 @@ class Stack:
                 mat.use_transparent_shadow = False
             return
         part = mat.get('ruri_uber_part', '')
-        if self.SHADOW_CLIP_SWITCHES is None or part not in self.PART_META:
+        if part not in self.PART_META or part not in self.m['parts']:
             return
         floats = dict(mat.get('ruri_uber_floats') or {})
         shadow_cull = self._record_shadow_cull(self.PART_META[part], floats, mat.name)
-        clips = any(float(self._record_float(floats, switch) or 0.0) > 0.5 for switch in self.SHADOW_CLIP_SWITCHES)
+        clips = self._material_clips(part, floats)
         runs_graph = (clips or mat.surface_render_method == 'BLENDED' or shadow_cull == 1.0
                       or mat.get(_host().SHADOW_PER_OBJECT_PROPERTY) is not None)
         culls_back = not runs_graph and shadow_cull == 2.0
@@ -2626,6 +2777,51 @@ class Stack:
             mat.use_transparent_shadow = runs_graph
         if mat.use_backface_culling_shadow != culls_back:
             mat.use_backface_culling_shadow = culls_back
+
+    def _material_has_outline_shell(self, mat):
+        """材质是否真的有活着的描边壳:part 声明了描边、开关未关、且(若已绑到网格上)至少有一个使用它的网格带着描边壳修改器。"""
+        part = mat.get('ruri_uber_part', '')
+        if part not in self.m['parts'] or not self.part(part).get('outline'):
+            return False
+        meta = self.PART_META.get(part) or {}
+        switch = str(meta.get('outline_switch') or '')
+        if switch:
+            floats = dict(mat.get('ruri_uber_floats') or {})
+            if switch in floats and float(self._record_float(floats, switch) or 0.0) <= 0.5:
+                return False
+        has_user = False
+        for obj in bpy.data.objects:
+            if obj.type != 'MESH':
+                continue
+            if not any(slot.material == mat for slot in obj.material_slots):
+                continue
+            has_user = True
+            mod = obj.modifiers.get(self.VTX_MODIFIER)
+            tree = mod.node_group if mod is not None else None
+            if tree is not None and tree.get(self.VIEW_READER_KEY):
+                return True
+        return not has_user
+
+    def _declare_outline_pass(self, mat):
+        """没有描边壳的材质断开 Output.Displacement:Blender 5.3 只要连着 Displacement 就会把 nodetree_displacement
+        内联 3 遍进片元着色器(含 30 次 SSBO 二分查找与 3 次 _OutlineMask 采样)。"""
+        nt = mat.node_tree
+        if nt is None:
+            return
+        output = next((node for node in nt.nodes if node.bl_idname == 'ShaderNodeOutputMaterial'), None)
+        zout = next((node for node in nt.nodes if node.label == self.OUTLINE_DISPLACEMENT_LABEL), None)
+        if output is None or zout is None:
+            return
+        socket = output.inputs.get('Displacement')
+        if socket is None:
+            return
+        needs_outline = self._material_has_outline_shell(mat)
+        linked = any(link.from_node == zout for link in socket.links)
+        if needs_outline and not linked:
+            nt.links.new(zout.outputs['offset'], socket)
+        elif not needs_outline and linked:
+            for link in list(socket.links):
+                nt.links.remove(link)
 
     def _declare_camera_pass(self, mat):
         """真源上屏那一趟的 Cull 是光栅化状态:剔背面或不剔时,宿主原生的 use_backface_culling 就是它(与图里 Backfacing
@@ -2646,9 +2842,8 @@ class Stack:
             return
         floats = dict(mat.get('ruri_uber_floats') or {})
         cull = self._record_cull(meta, floats, mat.name)
-        clips = self.SHADOW_CLIP_SWITCHES is None or any(
-            float(self._record_float(floats, switch) or 0.0) > 0.5 for switch in self.SHADOW_CLIP_SWITCHES)
-        graph_cull = bool(self.part(part).get('outline') or meta.get('stochastic_alpha') or clips or cull == 1.0
+        clips = self._material_clips(part, floats)
+        graph_cull = bool(self._material_has_outline_shell(mat) or meta.get('stochastic_alpha') or clips or cull == 1.0
                           or mat.surface_render_method == 'BLENDED' or mat.use_transparent_shadow)
         transmission = seat.inputs[0]
         linked = any(link.from_node == through for link in transmission.links)
@@ -2661,9 +2856,10 @@ class Stack:
         if mat.use_backface_culling != culls_back:
             mat.use_backface_culling = culls_back
 
-    def build_material(self, mat, part=None, opaque=True, blend=None, cull=2.0, images=None):
+    def build_material(self, mat, part=None, opaque=True, blend=None, cull=2.0, images=None, static_globals=None):
         part = part or self.DEFAULT_PART
-        spec = self.part(part)
+        use_static = self._use_static_globals(part) if static_globals is None else bool(static_globals)
+        spec = self.part_spec(part, static_globals=use_static)
         # 渲染方式先于建图落在这张材质上(唯一写点;实例是模板拷贝,随之继承):能力兑现按它选解法,
         # 混合材质不进深度缓冲,问身后那张面要走原生 Raycast。
         mat.surface_render_method = self._render_method(part, opaque, blend)
@@ -2685,9 +2881,12 @@ class Stack:
         col = g.attr('Color')
         uv1 = self._texcoord_node(g, 'input_texcoord1')
         uv2 = self._texcoord_node(g, 'input_texcoord2')
-        stmap = g._nd('ShaderNodeMapping')
+        stmap = g._nd('ShaderNodeVectorMath')
+        stmap.operation = 'MULTIPLY_ADD'
         stmap.label = self.ST_NODE
-        g._set(stmap.inputs['Vector'], tc.outputs['UV'])
+        g._set(stmap.inputs[0], tc.outputs['UV'])
+        stmap.inputs[1].default_value = (1.0, 1.0, 1.0)
+        stmap.inputs[2].default_value = (0.0, 0.0, 0.0)
         olattr = g._nd('ShaderNodeAttribute')
         olattr.attribute_name = 'ruri_outline'
         os_sep = g._nd('ShaderNodeSeparateXYZ')
@@ -2720,6 +2919,7 @@ class Stack:
         for i, grp in enumerate(insts):
             grp['ruri_inst'] = i
         mat['ruri_uber_part'] = part
+        mat[self.STATIC_GLOBALS_KEY] = int(use_static)
         # 栈身份烙在**建图处**(唯一写点;实例化是模板拷贝,自带继承)。判据不能用 ruri_uber_part:
         # 那个键每个生成栈都写,拿它认领就是一张材质被 N 个栈同时认领。模板材质同样要烙 ——
         # 不烙则重接面(换灯/换世界)认不出自己刚建的模板。
@@ -2796,15 +2996,17 @@ class Stack:
 
     def _wire_overlays(self, g, insts, finals):
         """覆盖型能力的询问(出口名以 OVERLAY_OUTPUT_PREFIX 开头)逐像素存成同名 AOV,留给后处理追踪完再合成。
-        一律按颜色 AOV 存(视层按颜色登记,标量接进颜色口铺满三通道,读它的第一个通道)。"""
+        只有当前视图层实际登记了该 AOV 才建节点,避免空跑 128 步 AOV 哈希循环。"""
+        active_aovs = _active_view_layer_aovs()
         for name in sorted(finals):
-            if not name.startswith(OVERLAY_OUTPUT_PREFIX):
+            if not name.startswith(OVERLAY_OUTPUT_PREFIX) or name not in active_aovs:
                 continue
             socket = self._final_socket(insts, finals, name)
             if socket is None:
                 raise RuntimeError('[ruri-uber] 覆盖询问 {0} 不在组接口上'.format(name))
             node = g._nd('ShaderNodeOutputAOV')
             node.aov_name = name
+            node['ruri_cap'] = 'overlay_aov'
             g._set(node.inputs['Color'], socket)
 
     # 描边视图段吃的顶点入口口名,与几何树的那一份(vertex_inputs)同源同口径:物体空间、宿主轴,切线 w 取 宿主口径。
@@ -2853,6 +3055,7 @@ class Stack:
         raw = self._outline_reads(g, wanted)
         zin = g._nd('GeometryNodeRepeatInput')
         zout = g._nd('GeometryNodeRepeatOutput')
+        zout.label = self.OUTLINE_DISPLACEMENT_LABEL
         zin.pair_with_output(zout)
         zout.repeat_items.clear()
         for key, (_socket, is_vec) in raw.items():
@@ -2876,7 +3079,7 @@ class Stack:
         placed = g.vtrans(g.comb(x, z, y), 'OBJECT', 'WORLD', 'POINT')
         g._set(zout.inputs['offset'], g.vmath('SUBTRACT', placed, g.geo().outputs['Position']))
         g._set(output.inputs['Displacement'], zout.outputs['offset'])
-        mat.displacement_method = 'BOTH'
+        mat.displacement_method = 'DISPLACEMENT'
 
     def _outline_reads(self, g, wanted):
         """顶点入口要的原样读数(循环区的状态项):名 → (socket, 是否向量)。只读,不派生。"""
@@ -3031,10 +3234,10 @@ class Stack:
         合进去。
 
         没有附加光循环的 part 发不出后一份终色,只在方向光那一圈进账(点光对它本来就没贡献)。"""
-        is_main = _native_light(g)['is_main']
         main = g.vmath('SUBTRACT', lit, unlit)
-        if noloop is None:
-            return g.vmath('SCALE', main, s=is_main)
+        if noloop is None or not _scene_light_profile()[0]:
+            return main
+        is_main = _native_light(g)['is_main']
         return g.choosev(is_main, g.vmath('SUBTRACT', lit, noloop), main)
 
     def _surface_closure(self, g, lit, noloop, unlit, glossy):
@@ -3044,6 +3247,15 @@ class Stack:
         Diffuse Color 恒 1:内核终色已经是完整着色,不再乘任何反照率。入口交了光泽一份(GLOSSY_FINAL)就进 Glossy Light,
         只在方向光那一圈进账(宿主在这个口上原生乘灯的 Specular 滑杆);打开漫反射 / 光泽光照通道的视图层按瓣分开读,
         不读灯的那一份落在自发光通道。两个闭包实测都不钳值,HDR 原样通过。"""
+        if lit is not None and unlit is not None and _scene_light_profile()[3]:
+            accumulation = g._nd('ShaderNodeLightAccumulation')
+            accumulation.label = NATIVE_LIGHT_LABEL
+            accumulation.inputs['Diffuse Color'].default_value = (1.0, 1.0, 1.0, 1.0)
+            g._set(accumulation.inputs['Diffuse Light'], lit)
+            if glossy is not None:
+                accumulation.inputs['Glossy Color'].default_value = (1.0, 1.0, 1.0, 1.0)
+                g._set(accumulation.inputs['Glossy Light'], glossy)
+            return accumulation.outputs['Shader']
         closures = []
         once = lit if unlit is None else unlit
         if once is not None:
@@ -3076,10 +3288,12 @@ class Stack:
 
     TEMPLATE_KEY = 'ruri_uber_template'
     STAMP_KEY = 'ruri_uber_stamp'
+    STATIC_GLOBALS_KEY = 'ruri_uber_static_globals'
     SURFACE_MIX_LABEL = 'RuriSurfaceMix'
     SURFACE_COVERAGE_LABEL = 'RuriSurfaceCoverage'
     # 表面混合节点透射那一口上的 Transparent BSDF(见 _declare_camera_pass)。
     SURFACE_THROUGH_LABEL = 'RuriSurfaceThrough'
+    OUTLINE_DISPLACEMENT_LABEL = 'RuriOutlineDisplacement'
     # 闭包落在表面混合节点(AddShader)的哪一个口。
     CLOSURE_SEAT_KEY = 'ruri_closure_input'
     # 材质兑现时用的真源混合因子 [源, 目标](宿主 BlendMode 值);空 = 家族缺省的 over / 不透明。
@@ -3219,10 +3433,10 @@ class Stack:
         两处各建一份,尺寸/格式/色彩空间迟早分叉。"""
         return getattr(self._host_module(), self.host['volume_image_fn'])(self.level_images[slot])
 
-    def _template_images(self, part):
+    def _template_images(self, part, static_globals=None):
         """模板建满全部采样槽;没绑真图的槽 = 颜色 == 该割点 neutral 的 1x1 图
         (与直建路缺图语义逐位等价;占位图的槽语义中性不是一回事,拿错整脸黑,实锤)。"""
-        rows = [fetch for fetch in self._part_fetches(self.part(part)) if not fetch['env']]
+        rows = [fetch for fetch in self._part_fetches(self.part_spec(part, static_globals=static_globals)) if not fetch['env']]
         out = {}
         for fetch in rows:
             if fetch['slot'] in out:
@@ -3241,10 +3455,10 @@ class Stack:
         return rows
 
     def _template(self, part, opaque, blend):
-        """模板按 (part, 透明形态, 混合) 分;剔除不分(实例自己写 RuriCull,见 _cull_transparency),参数与开关不分
-        (实例写成组输入的常量,宿主内联时按它折叠与剪枝,见 apply_params)。"""
-        name = '{0}{1} {2}b{3}'.format(self.TEMPLATE_MAT, part, int(bool(opaque)),
-                                       '-' if blend is None else '{0}.{1}'.format(*blend))
+        """模板按 (part, 透明形态, 混合, 是否默认全局特化) 分;剔除不分(实例自己写 RuriCull,见 _cull_transparency)。"""
+        use_static = self._use_static_globals(part)
+        name = '{0}{1} {2}b{3}s{4}'.format(self.TEMPLATE_MAT, part, int(bool(opaque)),
+                                           '-' if blend is None else '{0}.{1}'.format(*blend), int(use_static))
         tpl = bpy.data.materials.get(name)
         if tpl is not None and tpl.get(self.STAMP_KEY) == self.STAMP and tpl.node_tree is not None:
             return tpl
@@ -3256,7 +3470,9 @@ class Stack:
         if tpl.node_tree is None:
             tpl.use_nodes = True
         begun = time.perf_counter()
-        self.build_material(tpl, part=part, opaque=opaque, blend=blend, images=self._template_images(part))
+        self.build_material(tpl, part=part, opaque=opaque, blend=blend,
+                            images=self._template_images(part, static_globals=use_static),
+                            static_globals=use_static)
         tpl[self.STAMP_KEY] = self.STAMP
         tpl[self.TEMPLATE_KEY] = 1
         print('[ruri-uber] 模板 {0}:{1} 节点 {2} 连线,建图 {3:.1f} s'.format(
@@ -3565,10 +3781,11 @@ class Stack:
                 # 先比后写:多数材质就是模板那份单位变换,白写一次宿主就把整棵树重算一遍。
                 scale = (float(bst[0]), float(bst[1]), 1.0)
                 location = (float(bst[2]), float(bst[3]), 0.0)
-                if tuple(node.inputs['Scale'].default_value) != scale:
-                    node.inputs['Scale'].default_value = scale
-                if tuple(node.inputs['Location'].default_value) != location:
-                    node.inputs['Location'].default_value = location
+                scale_in, loc_in = (node.inputs[1], node.inputs[2]) if node.bl_idname == 'ShaderNodeVectorMath' else (node.inputs['Scale'], node.inputs['Location'])
+                if tuple(scale_in.default_value) != scale:
+                    scale_in.default_value = scale
+                if tuple(loc_in.default_value) != location:
+                    loc_in.default_value = location
         # 颜色行照记录,随绑定真图走的表列也一样(记录是口的镜像,口上的值只认口自己);记录里没有的那几列(导入那一刻,
         # 或新一代多读了一列)才按这次绑上的图算(instantiate),换图时它们跟着新图重算(panel_write_image)。
         colors = _mixed(mat.get('ruri_uber_colors'))
@@ -3578,6 +3795,7 @@ class Stack:
         mat['ruri_uber_colors'] = colors
         self._declare_shading(mat)
         self._declare_shadow_pass(mat)
+        self._declare_outline_pass(mat)
         self._declare_camera_pass(mat)
         self.apply_params(mat)
         print('[ruri-uber] {0}: shader={1} part={2} images={3}'.format(
@@ -3719,7 +3937,22 @@ class Stack:
         part = self._own_compiled(mat)
         if part is None:
             return None
-        return self._scene_reads(self.part(part))
+        return self._scene_reads(self.part_spec(part, static_globals=bool(mat.get(self.STATIC_GLOBALS_KEY))))
+
+    def _has_custom_closure(self, nt):
+        """检查 LightAccumulation 或 RuriSurfaceMix 的入链是否包含美术手工插入的节点(非 ruri_cap/ruri_inst/ruri_zone/Through/Coverage)。"""
+        for node in nt.nodes:
+            if node.bl_idname != 'ShaderNodeLightAccumulation' and node.label != self.SURFACE_MIX_LABEL:
+                continue
+            for inp in node.inputs:
+                for link in inp.links:
+                    src = link.from_node
+                    if (src.get('ruri_cap') is not None or src.get('ruri_inst') is not None
+                            or src.get('ruri_zone') is not None
+                            or src.label in (self.SURFACE_THROUGH_LABEL, self.SURFACE_COVERAGE_LABEL)):
+                        continue
+                    return True
+        return False
 
     def rewire_capabilities(self, mat):
         """重接兑现面(换世界、灯带的参数种类变了之后):只回收 ruri_cap 标记的节点,图本体与参数一概不碰。部件的答案不读
@@ -3729,10 +3962,12 @@ class Stack:
         if part is None:
             # 兑现面是编出来的图的一部分:图还不完整的材质(模板组没存进文件)没有可重接的,编它时按当下的场景接。
             return False
-        spec = self.part(part)
-        if not self._scene_reads(spec):
+        spec = self.part_spec(part, static_globals=bool(mat.get(self.STATIC_GLOBALS_KEY)))
+        has_overlay = any(name.startswith(OVERLAY_OUTPUT_PREFIX) for name in (spec.get('finals') or ()))
+        if not self._scene_reads(spec) and not has_overlay:
             return False
         nt = mat.node_tree
+        keep_closure = self._has_custom_closure(nt)
         # 重接期间把出口摘下来,收尾再接回:宿主的灯链接校验在每次改链时跑,并且用上一次的判定
         # 决定这次遍历走哪些链接;闭包还没重建时灯节点经 alpha 够得到出口却够不到 Light Accumulation,
         # 那一拍判非法后会一直留在树里(codegen 对非法入链的节点 need_exec=0,材质丢主光)。
@@ -3742,7 +3977,8 @@ class Stack:
         if output is not None and output.inputs['Surface'].is_linked:
             surface_from = output.inputs['Surface'].links[0].from_socket
             nt.links.remove(output.inputs['Surface'].links[0])
-        for stale in [n for n in nt.nodes if n.get('ruri_cap') is not None]:
+        for stale in [n for n in nt.nodes if n.get('ruri_cap') is not None
+                      and not (keep_closure and n.get('ruri_cap') == self.CLOSURE_CAP)]:
             nt.nodes.remove(stale)
         ordered = sorted((n for n in nt.nodes if n.get('ruri_inst') is not None),
                          key=lambda n: int(n['ruri_inst']))
@@ -3764,7 +4000,8 @@ class Stack:
             for row in zone['capabilities']:
                 self._wire_capability(g, binsts, row, ctx)
         # 乘法帧没有闭包(出口就是一枚带颜色的 Transparent BSDF,见 build_material),没什么可重接的。
-        if self._stored_blend(mat) not in MULTIPLY_BLENDS:
+        self._wire_overlays(g, ordered, spec['finals'])
+        if not keep_closure and self._stored_blend(mat) not in MULTIPLY_BLENDS:
             seat = next((n for n in nt.nodes if n.label == self.SURFACE_MIX_LABEL), None)
             coverage = next((n for n in nt.nodes if n.label == self.SURFACE_COVERAGE_LABEL), None)
             if seat is None or seat.get(self.CLOSURE_SEAT_KEY) is None or coverage is None:
@@ -4467,14 +4704,17 @@ class Stack:
                     shown = None
                 if shown != bound.get(slot):
                     swapped[slot] = shown
-        if stmap is not None and not any((stmap.name, at) in animated for at, socket in enumerate(stmap.inputs)
-                                         if socket.name in ('Scale', 'Location')):
-            stated = _mixed(material.get('ruri_uber_st')).get(self.ST_SLOT) or [1.0, 1.0, 0.0, 0.0]
-            scale = stmap.inputs['Scale'].default_value
-            location = stmap.inputs['Location'].default_value
-            mapped = [float(scale[0]), float(scale[1]), float(location[0]), float(location[1])]
-            if np.any(np.array(mapped, dtype=np.float32) != np.array(stated, dtype=np.float32)):
-                values.setdefault(self.ST_SLOT + '_ST', mapped)
+        if stmap is not None:
+            is_vm = stmap.bl_idname == 'ShaderNodeVectorMath'
+            scale_in, loc_in = (stmap.inputs[1], stmap.inputs[2]) if is_vm else (stmap.inputs['Scale'], stmap.inputs['Location'])
+            if not any((stmap.name, at) in animated for at, socket in enumerate(stmap.inputs)
+                       if socket == scale_in or socket == loc_in):
+                stated = _mixed(material.get('ruri_uber_st')).get(self.ST_SLOT) or [1.0, 1.0, 0.0, 0.0]
+                scale = scale_in.default_value
+                location = loc_in.default_value
+                mapped = [float(scale[0]), float(scale[1]), float(location[0]), float(location[1])]
+                if np.any(np.array(mapped, dtype=np.float32) != np.array(stated, dtype=np.float32)):
+                    values.setdefault(self.ST_SLOT + '_ST', mapped)
         return values, swapped
 
     def _authored(self, name, kind, vector):
@@ -4551,10 +4791,11 @@ class Stack:
                     stated = _mixed(mat.get('ruri_uber_st')).get(self.ST_SLOT) or [1.0, 1.0, 0.0, 0.0]
                     scale = (float(stated[0]), float(stated[1]), 1.0)
                     location = (float(stated[2]), float(stated[3]), 0.0)
-                    if tuple(node.inputs['Scale'].default_value) != scale:
-                        node.inputs['Scale'].default_value = scale
-                    if tuple(node.inputs['Location'].default_value) != location:
-                        node.inputs['Location'].default_value = location
+                    scale_in, loc_in = (node.inputs[1], node.inputs[2]) if node.bl_idname == 'ShaderNodeVectorMath' else (node.inputs['Scale'], node.inputs['Location'])
+                    if tuple(scale_in.default_value) != scale:
+                        scale_in.default_value = scale
+                    if tuple(loc_in.default_value) != location:
+                        loc_in.default_value = location
             if names & self._cull_names(part):
                 floats = dict(mat.get('ruri_uber_floats') or {})
                 self._set_cull(mat, self._record_cull(self.PART_META[part], floats, mat.name),
@@ -4565,6 +4806,7 @@ class Stack:
         self._remember_inputs(mat)
         self._declare_shading(mat)
         self._declare_shadow_pass(mat)
+        self._declare_outline_pass(mat)
         self._declare_camera_pass(mat)
         self._require_budget(mat)
 
@@ -5062,6 +5304,9 @@ class Stack:
             # 脚本写修改器输入**不打依赖图标记**(实测 5.2.1:连 view_layer.update() 都刷不出来,
             # 只有 update_tag 才让求值副本跟上)。UI 拖滑块走的是另一条,不受影响。
             obj.update_tag()
+            for _slot, slot_mat in slots:
+                self._declare_outline_pass(slot_mat)
+                self._declare_camera_pass(slot_mat)
             done += 1
             print('[ruri-vertex] {0}: shell x{1} outline x{2} knob x{3}'.format(
                 obj.name, len(vert_slots), len(outline_slots), len(state['keys'])), flush=True)
@@ -5724,6 +5969,12 @@ class Stack:
         built = {node.get(self.POST_CHAIN_KEY) for node in self._stage_nodes(tree)}
         names = set()
         for chain in self.post.get('chains') or []:
+            if chain['kind'] == 'bloom_pyramid':
+                for role in ('blur', 'upsample'):
+                    group = chain['roles'].get(role)
+                    if group in passes:
+                        names.update(passes[group]['inputs'])
+                continue
             if chain['kind'] not in built:
                 for group in chain['roles'].values():
                     names.update(passes[group]['inputs'])
@@ -5736,7 +5987,16 @@ class Stack:
         unplaced = self._chain_inputs() | self._unbuilt_inputs(tree)
         sizes = self.post['sizes']
         for name, value in values.items():
-            if not any([self._write_input(node, name, value, sizes[name]) for node in nodes]) and name not in unplaced:
+            written = any([self._write_input(node, name, value, sizes[name]) for node in nodes])
+            if name == 'bloomScatter':
+                scatter = max(0.0, min(1.0, float(value[0] if hasattr(value, '__len__') else value)))
+                for node in tree.nodes:
+                    if node.get('ruri_bloom_scatter'):
+                        factor = node.inputs.get('Factor')
+                        if factor is not None and abs(float(factor.default_value) - scatter) > 1e-6:
+                            factor.default_value = scatter
+                        written = True
+            if not written and name not in unplaced:
                 raise KeyError('[ruri-post] 本级各组上都没有输入口 {0}'.format(name))
 
     def _derive_passes(self, scene, tree):
@@ -5755,6 +6015,13 @@ class Stack:
                 continue
             for node in passes:
                 self._write_input(node, name, value, sizes[name])
+            if name == 'bloomScatter':
+                scatter = max(0.0, min(1.0, float(value[0])))
+                for node in tree.nodes:
+                    if node.get('ruri_bloom_scatter'):
+                        factor = node.inputs.get('Factor')
+                        if factor is not None and abs(float(factor.default_value) - scatter) > 1e-6:
+                            factor.default_value = scatter
 
     @staticmethod
     def _entry_value(stage, name, size, remembered):
@@ -6650,20 +6917,55 @@ class Stack:
             return node.outputs[entry['out']]
 
         fields = [self._level_domain(tree, scene, chain['kind'], level, size) for level, size in enumerate(sizes)]
-        texels = [(1.0 / size[0], 1.0 / size[1]) for size in sizes]
         prefiltered = run(prefilter, fields[0], [source], {'sourceTexel': (1.0 / width, 1.0 / height)})
         if levels == 1:
             return prefiltered
+
+        def resample(image, coord, interpolation):
+            sxyz = tree.nodes.new('ShaderNodeSeparateXYZ')
+            sxyz[self.POST_CHAIN_KEY] = chain['kind']
+            cxyz = tree.nodes.new('ShaderNodeCombineXYZ')
+            cxyz[self.POST_CHAIN_KEY] = chain['kind']
+            tree.links.new(coord, sxyz.inputs[0])
+            tree.links.new(sxyz.outputs['X'], cxyz.inputs['X'])
+            tree.links.new(sxyz.outputs['Y'], cxyz.inputs['Y'])
+            cxyz.inputs['Z'].default_value = 1.0
+            muv = tree.nodes.new('CompositorNodeMapUV')
+            muv[self.POST_CHAIN_KEY] = chain['kind']
+            muv.inputs['Interpolation'].default_value = interpolation
+            muv.inputs['Extension X'].default_value = 'Extend'
+            muv.inputs['Extension Y'].default_value = 'Extend'
+            tree.links.new(image, muv.inputs['Image'])
+            tree.links.new(cxyz.outputs['Vector'], muv.inputs['UV'])
+            return muv.outputs['Image']
+
+        # 每级用原生 GPU 可分离高斯模糊(Size=4.36 标定对齐真源 9 抽样二项核 [1,8,28,56,70,56,28,8,1]/256),
+        # 降采样 1 次双线性 MapUV 到真实下一级域(2x2 盒式),上采样 1 次原生 Bicubic MapUV + Mix(bloomScatter)。
         down = []
         for level in range(levels):
-            upper = prefiltered if level == 0 else down[level - 1]
-            across = run(blur, fields[level], [upper], {'texel': texels[level], 'direction': (1.0, 0.0)})
-            down.append(run(blur, fields[level], [across], {'texel': texels[level], 'direction': (0.0, 1.0)}))
+            src_img = prefiltered if level == 0 else resample(down[level - 1], fields[level], 'Bilinear')
+            blurred = tree.nodes.new('CompositorNodeBlur')
+            blurred[self.POST_CHAIN_KEY] = chain['kind']
+            blurred.inputs['Type'].default_value = 'Gaussian'
+            blurred.inputs['Size'].default_value = (4.36, 4.36)
+            blurred.inputs['Separable'].default_value = True
+            tree.links.new(src_img, blurred.inputs['Image'])
+            down.append(blurred.outputs['Image'])
+        scatter_default = float((self.post.get('defaults') or {}).get('bloomScatter', [0.77])[0])
+        remembered = self._stored(scene, self.POST_VALUES_KEY)
+        if 'bloomScatter' in remembered:
+            scatter_default = float(remembered['bloomScatter'][0])
         up = down[levels - 1]
         for level in range(levels - 2, -1, -1):
-            lower = sizes[level + 1]
-            up = run(upsample, fields[level], [down[level], up],
-                     {'texel': texels[level], 'bicubic': (lower[0], lower[1], 1.0 / lower[0], 1.0 / lower[1])})
+            upsampled = resample(up, fields[level], 'Bicubic')
+            blend = tree.nodes.new('ShaderNodeMix')
+            blend.data_type = 'RGBA'
+            blend[self.POST_CHAIN_KEY] = chain['kind']
+            blend['ruri_bloom_scatter'] = 1
+            blend.inputs['Factor'].default_value = max(0.0, min(1.0, scatter_default))
+            tree.links.new(down[level], blend.inputs['A'])
+            tree.links.new(upsampled, blend.inputs['B'])
+            up = blend.outputs['Result']
         return up
 
     def _auto_exposure(self, tree, scene, chain, source, width, height):
@@ -6980,6 +7282,52 @@ class Stack:
 
     @staticmethod
     @bpy.app.handlers.persistent
+    def sync_light_profile(*_args):
+        """场景灯型/投影状态、关卡全局属性集合、或视图层 AOV 集合变化时自动重接或重编材质。"""
+        profile = _scene_light_profile()
+        known_globals = set()
+        for stack in STACKS:
+            if stack.post is None:
+                for spec in stack.m['parts'].values():
+                    known_globals.update(spec.get('level_globals') or ())
+        carried_globals = frozenset(_carried_level_globals() & known_globals)
+        active_aovs = _active_view_layer_aovs()
+        state = (profile, carried_globals, active_aovs)
+        if _LAST_LIGHT_PROFILE[0] == state:
+            return
+        prev = _LAST_LIGHT_PROFILE[0]
+        _LAST_LIGHT_PROFILE[0] = state
+        if prev is None:
+            return
+        prev_profile, prev_globals, prev_aovs = prev
+        lights_changed = prev_profile != profile
+        globals_changed = prev_globals != carried_globals
+        aovs_changed = prev_aovs != active_aovs
+        for stack in STACKS:
+            if stack.post is not None:
+                continue
+            for mat in list(bpy.data.materials):
+                if mat.library is not None or mat.get('ruri_uber_stack') != stack.PANEL_KEY:
+                    continue
+                if mat.get(Stack.TEMPLATE_KEY) is not None:
+                    continue
+                part = mat.get('ruri_uber_part')
+                if not part or part not in stack.m['parts']:
+                    continue
+                if globals_changed and bool(mat.get(Stack.STATIC_GLOBALS_KEY)) != stack._use_static_globals(part):
+                    if mat.node_tree is not None and not stack._has_custom_closure(mat.node_tree):
+                        new = stack.recompile(mat)
+                        mat.user_remap(new)
+                        bpy.data.materials.remove(mat)
+                        new.update_tag()
+                        continue
+                if lights_changed or aovs_changed:
+                    reads = stack.capability_reads(mat)
+                    if aovs_changed or (reads is not None and 'lights' in reads):
+                        stack.rewire_capabilities(mat)
+
+    @staticmethod
+    @bpy.app.handlers.persistent
     def sync_post_chains(scene, depsgraph):
         """场景合成树被改过 → 把面板上拧过的旋钮记回场景(合成树是临时数据、存盘不带,旋钮只有记在场景上才随文件走),
         旋钮变了就让图链各趟上的同名口跟上主入口(_derive_passes),各后处理级的图链重判排到下一拍。面板拧的是主入口
@@ -7199,6 +7547,8 @@ class Stack:
         # 材质的输入有两个写入口:编辑器里直接改口与图,别的插件改记录。Blender 两样都不给回调,只能依赖图落定后与镜像比对。
         if self.sync_material_inputs not in bpy.app.handlers.depsgraph_update_post:
             bpy.app.handlers.depsgraph_update_post.append(self.sync_material_inputs)
+        if Stack.sync_light_profile not in bpy.app.handlers.depsgraph_update_post:
+            bpy.app.handlers.depsgraph_update_post.append(Stack.sync_light_profile)
 
     def unregister_host(self):
         host = self._host_module()
@@ -7238,6 +7588,8 @@ class Stack:
             bpy.app.handlers.depsgraph_update_post.remove(self.sync_vertex_knobs)
         if self.sync_material_inputs in bpy.app.handlers.depsgraph_update_post:
             bpy.app.handlers.depsgraph_update_post.remove(self.sync_material_inputs)
+        if Stack.sync_light_profile in bpy.app.handlers.depsgraph_update_post:
+            bpy.app.handlers.depsgraph_update_post.remove(Stack.sync_light_profile)
         host.unregister_material_panel(self)
         getattr(host, self.host['unregister_fn'])(self.provider)
         host.unregister_material_compile(self.compile_all)
@@ -7288,6 +7640,7 @@ def retire_generation():
     skies = [(stack, stack.sky_branches()) for stack in STACKS if stack.sky is not None]
     RIG_DRIVEN.clear()
     RIG_SCANNED[0] = False
+    _LAST_LIGHT_PROFILE[0] = None
     vertex_prefixes = tuple(stack.VTX_TREE_PREFIX for stack in STACKS if stack.post is None)
     scene_trees = {stack.post['scene_tree'] for stack in STACKS if stack.post is not None}
     post_prefixes = tuple(stack.post['group'] + ' ' for stack in STACKS if stack.post is not None)
@@ -7344,6 +7697,29 @@ def settle_inputs(*_args):
             stack.settle_inputs()
 
 
+_LIGHT_PROFILE_MSGBUS_OWNER = object()
+
+
+def _subscribe_light_profile_msgbus():
+    try:
+        for rna_type, prop in (
+            (bpy.types.View3DShading, 'type'),
+            (bpy.types.View3DShading, 'use_scene_lights'),
+            (bpy.types.ViewLayer, 'use_pass_emit'),
+            (bpy.types.ViewLayer, 'use_pass_diffuse_direct'),
+            (bpy.types.SunLight, 'diffuse_factor'),
+        ):
+            bpy.msgbus.subscribe_rna(
+                key=(rna_type, prop),
+                owner=_LIGHT_PROFILE_MSGBUS_OWNER,
+                args=(),
+                notify=Stack.sync_light_profile,
+                options={'PERSISTENT'},
+            )
+    except Exception:
+        pass
+
+
 def register():
     STACKS.clear()
     STACKS.extend(_build_stacks())
@@ -7354,9 +7730,14 @@ def register():
         stack.register_host()
     if settle_inputs not in bpy.app.handlers.save_pre:
         bpy.app.handlers.save_pre.append(settle_inputs)
+    _subscribe_light_profile_msgbus()
 
 
 def unregister():
+    try:
+        bpy.msgbus.clear_by_owner(_LIGHT_PROFILE_MSGBUS_OWNER)
+    except Exception:
+        pass
     if settle_inputs in bpy.app.handlers.save_pre:
         bpy.app.handlers.save_pre.remove(settle_inputs)
     try:
