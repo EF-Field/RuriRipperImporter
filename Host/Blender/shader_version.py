@@ -253,13 +253,15 @@ _HELD = [None, None]
 
 def _signature():
     disk = []
+    loaded = []
     for package in Game.stack_modules():
+        loaded.extend((stack.PANEL_KEY, stack.STAMP) for stack in package.STACKS)
         try:
             status = os.stat(shader_inputs.manifest_path(package))
             disk.append((status.st_mtime_ns, status.st_size))
         except OSError:
             disk.append(None)
-    return (tuple(disk), len(bpy.data.materials), len(bpy.data.node_groups), len(bpy.data.objects),
+    return (tuple(disk), tuple(loaded), len(bpy.data.materials), len(bpy.data.node_groups), len(bpy.data.objects),
             derived_state.pending())
 
 
@@ -324,13 +326,18 @@ def _rebuilt_vertex_objects(vertex, fresh):
                if key in fresh and getattr(obj.modifiers.get(fresh[key].VTX_MODIFIER), "node_group", None) is not None)
 
 
-def update(renames=()):
+def update(renames=(), packages=None):
     """Replace every outdated package's generation and compile what it made again, from the records as they are.
     ``renames`` are (panel key, part, kind, old name, new name): inputs the new generation spells differently,
-    moved to the new spelling in the records of the materials this file owns before they are compiled. Returns a
-    :class:`Result`; raises with the reason when nothing was started."""
-    derived_state.flush()
-    targets = [state for state in scan() if state.outdated]
+    moved to the new spelling in the records of the materials this file owns before they are compiled.
+    ``packages`` limits the update to those stack packages when given. Returns a :class:`Result`; raises with
+    the reason when nothing was started."""
+    scanned = scan()
+    if not any(state.replaced for state in scanned):
+        derived_state.flush()
+        scanned = scan()
+    targets = [state for state in scanned if state.outdated
+               and (packages is None or state.package in packages)]
     result = Result()
     if not targets:
         return result
@@ -390,3 +397,44 @@ def update(renames=()):
     current(force=True)
     print("[shader-update] " + result.summary(), flush=True)
     return result
+
+
+def ensure_current(panel_keys, auto_update=False):
+    """Ensure every stack package owning any of ``panel_keys`` is not stale against the products on disk.
+
+    Raises with a clear pointer to ``Look > Shader version > Update Shaders`` when a package was replaced on
+    disk and ``auto_update`` is false, or when updating automatically would be unsafe (blockers, failure, or
+    renamed/dropped inputs that need user mapping). Otherwise runs :func:`update` for the replaced package(s)
+    and returns its :class:`Result`; returns None when nothing was replaced."""
+    wanted = set(panel_keys)
+    if not wanted:
+        return None
+    replaced = [state for state in current()
+                if state.replaced and any(stack.key in wanted for stack in state.stacks)]
+    if not replaced:
+        return None
+    parts = []
+    for state in replaced:
+        for stack in state.stacks:
+            if stack.replaced and stack.key in wanted:
+                loaded_stamp = stack.loaded[:8] if stack.loaded else "none"
+                installed_stamp = stack.installed[:8] if stack.installed else "none"
+                parts.append("{0} (running {1}, installed {2})".format(
+                    state.label, loaded_stamp, installed_stamp))
+                break
+        else:
+            parts.append(state.label)
+    detail = ", ".join(parts)
+    if not auto_update:
+        raise RuntimeError(
+            "[ruri-post] shader products were replaced on disk ({0}); click Update Shaders in Look > Shader version"
+            .format(detail))
+    refused = [text for state in replaced for text in ([state.failure] if state.failure else []) + state.blockers]
+    if refused:
+        raise RuntimeError("; ".join(refused))
+    renames = sum(len(state.changes) for state in replaced)
+    if renames:
+        raise RuntimeError(
+            "[ruri-post] shader products were replaced on disk ({0}) with {1} renamed/dropped material input(s); "
+            "pick their mapping and click Update Shaders in Look > Shader version".format(detail, renames))
+    return update(packages={state.package for state in replaced})

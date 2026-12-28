@@ -125,7 +125,6 @@ uniform sampler2D _RampMap;
 uniform sampler2D _Specularmap;
 //: param custom { "default": "", "default_color": [1.0, 1.0, 0.0, 0.0], "label": "_BumpMap 余量(ba)", "usage": "texture", "group": "2 贴图" }
 uniform sampler2D _BumpMap_ba;
-const float INV_PI = 0.31830987;
 //: param custom { "default": [1, 1, 0, 0], "label": "RuriSpecCube0HDR", "group": "R 引擎态" }
 uniform vec4 RuriSpecCube0HDR;
 //: param custom { "default": false, "label": "Adjust Shadow Bias", "group": "Stocking" }
@@ -271,7 +270,6 @@ struct CharaVaryings {
     vec4 uv1;
     vec2 uv0zw;
     vec2 uv2;
-    uint skinMatrixBase;
     vec4 positionNDC;
     vec4 color;
     vec4 positionCS;
@@ -421,6 +419,8 @@ struct RuriGBufferData {
     float occlusion;
     float lightBlock;
     float lightSky;
+    float shadowNormalBias;
+    float shadowMinimumSpread;
     uint materialFlags;
     uint shadingModel;
     vec4 customData;
@@ -464,7 +464,6 @@ CharaVaryings ruriZeroCharaVaryings() {
     v.uv1 = vec4(0.0);
     v.uv0zw = vec2(0.0);
     v.uv2 = vec2(0.0);
-    v.skinMatrixBase = uint(0);
     v.positionNDC = vec4(0.0);
     v.color = vec4(0.0);
     v.positionCS = vec4(0.0);
@@ -610,6 +609,8 @@ RuriGBufferData ruriZeroRuriGBufferData() {
     v.occlusion = 0.0;
     v.lightBlock = 0.0;
     v.lightSky = 0.0;
+    v.shadowNormalBias = 0.0;
+    v.shadowMinimumSpread = 0.0;
     v.materialFlags = uint(0);
     v.shadingModel = uint(0);
     v.customData = vec4(0.0);
@@ -951,6 +952,9 @@ RuriGBufferData OpenPbrSurface()
     surface.emissionLuminance = 0.0;
     surface.emissionColor = float3(1.0, 1.0, 1.0);
     surface.geometryThinWalled = false;
+    surface.shadowMask = float4(1.0, 1.0, 1.0, 1.0);
+    surface.occlusion = 1.0;
+    surface.shadowNormalBias = 1.0;
     return surface;
 }
 
@@ -1162,7 +1166,7 @@ vec3 GirlsFrontline_EnvironmentSpecular(vec3 specularColor, float roughness, flo
         offset = textureLod(_RampMap, ruriUvClamp(_RampMap, float2(environmentBRDF.y * saturate(dot(normalWS, lightSide)), 0.625)), 0.0).x;
     }
     vec3 reflectDirection = reflect(-viewDirectionWS, normalWS);
-    vec4 encodedIrradiance = RuriSpecCube0.SampleLevel(samplerRuriSpecCube0, reflectDirection, roughness * 6.0);
+    vec4 encodedIrradiance = vec4(0.2158605, 0.2158605, 0.2158605, 0.5);
     vec3 probeColor = DecodeHDREnvironment(encodedIrradiance, RuriSpecCube0HDR);
     return probeColor * (specularColor * environmentBRDF.x + offset);
 }
@@ -1311,7 +1315,7 @@ vec3 GirlsFrontline_SurfaceNormal(CharaVaryings input_, float facing)
 vec3 GirlsFrontline_AnisotropicBand(vec2 bandUV, float NoV, float maskedNoL)
 {
     vec3 band = texture(_BlendTex, bandUV).xyz * NoV * _Anisotropy;
-    return band * (INV_PI * 0.1) + maskedNoL * band * (INV_PI * 0.9);
+    return band * (0.31830987 * 0.1) + maskedNoL * band * (0.31830987 * 0.9);
 }
 
 void GirlsFrontline_Anisotropic(inout RuriData ruriData, CharaVaryings input_, inout RuriGBufferData outputData, float facing)

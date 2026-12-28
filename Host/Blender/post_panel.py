@@ -20,7 +20,7 @@ from __future__ import annotations
 
 import bpy
 
-from . import derived_state, exposure, material_builder, material_panel, temporal
+from . import derived_state, exposure, material_builder, material_panel, shader_version, temporal
 from ...Kernel import host as host_port
 from ...Kernel.app import look
 
@@ -50,7 +50,11 @@ class RURI_OT_post_install(bpy.types.Operator):
     def execute(self, context):
         # 明说要装就整条重建;关卡写的输入与面板旋钮是场景记下的内容,照记下的写回(回出厂值用重置参数)。
         # 自动收尾那条路是「装过就不动」。
-        material_builder.apply_post_stages(context.scene, force=True)
+        try:
+            material_builder.apply_post_stages(context.scene, force=True)
+        except RuntimeError as error:
+            self.report({"ERROR"}, str(error))
+            return {"CANCELLED"}
         self.report({"INFO"}, "Post chain installed on the compositor.")
         return {"FINISHED"}
 
@@ -174,6 +178,16 @@ class RURI_OT_derived_rebuild(bpy.types.Operator):
     bl_options = {"REGISTER"}
 
     def execute(self, context):
+        try:
+            updated = shader_version.ensure_current(
+                [stage.PANEL_KEY for stage in material_builder.POST_STAGES if stage.grades(context.scene)],
+                auto_update=True)
+        except RuntimeError as error:
+            self.report({"ERROR"}, str(error))
+            return {"CANCELLED"}
+        if updated is not None and updated.failures:
+            self.report({"ERROR"}, "; ".join(updated.failures))
+            return {"CANCELLED"}
         derived_state.rebuild_all()
         if derived_state.LAST_ERROR:
             self.report({"ERROR"}, "派生态重建失败: " + derived_state.LAST_ERROR)

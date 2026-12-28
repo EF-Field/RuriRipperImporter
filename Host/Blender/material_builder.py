@@ -802,6 +802,20 @@ def apply_post_stages(scene, force=False):
               "compositor tree, so none is installed".format(
                   len(graded), sorted(stage.post["group"] for stage in graded)))
         return []
+    if not graded:
+        return []
+    need_install = [stage for stage in graded if force or not stage.installed(scene)]
+    if need_install:
+        from . import derived_state, shader_version
+        updated = shader_version.ensure_current(
+            [stage.PANEL_KEY for stage in need_install],
+            auto_update=force and not derived_state.flushing())
+        if updated is not None:
+            if updated.failures:
+                raise RuntimeError("; ".join(updated.failures))
+            graded = [stage for stage in POST_STAGES if stage.grades(scene)]
+            if all(stage.installed(scene) for stage in graded):
+                return list(graded)
     installed = []
     for stage in graded:
         if force or not stage.installed(scene):
@@ -860,7 +874,22 @@ def apply_post_inputs(scene, values):
             {stage.post["group"]: sorted(stage.extra_inputs() + stage.extra_images()) for stage in POST_STAGES}))
     stage = owners[0]
     if not stage.installed(scene):
-        stage.install(scene)
+        from . import derived_state, shader_version
+        updated = shader_version.ensure_current(
+            [stage.PANEL_KEY],
+            auto_update=not derived_state.flushing())
+        if updated is not None:
+            if updated.failures:
+                raise RuntimeError("; ".join(updated.failures))
+            owners = [one for one in POST_STAGES
+                      if set(one.extra_inputs()) | set(one.extra_images()) == supplied]
+            if len(owners) != 1:
+                raise KeyError("[material] {0} post stage(s) take exactly the inputs {1}; the stages take {2}".format(
+                    len(owners), sorted(supplied),
+                    {one.post["group"]: sorted(one.extra_inputs() + one.extra_images()) for one in POST_STAGES}))
+            stage = owners[0]
+        if not stage.installed(scene):
+            stage.install(scene)
     written = stage.set_extra(scene, [values[name] for name in stage.extra_inputs()])
     images = {}
     for name in stage.extra_images():

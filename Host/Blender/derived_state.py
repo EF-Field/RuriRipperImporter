@@ -382,6 +382,11 @@ def pending():
     return bool(_pending_facts)
 
 
+def flushing():
+    """是否正在执行一次落地:防止在 flush 内部重入 shader_version.update。"""
+    return _flushing
+
+
 def refresh_after_replacement(objects):
     """着色栈在会话里被新一代原地顶替、旧一代存在文件里的组与树已被清掉之后:补编图不完整的材质,再把依赖它们的派生态
     按整场景补一遍,并让 ``objects`` 重新生成顶点腿(旧一代的树清掉后它们的修改器是空的)。其余的
