@@ -1,6 +1,6 @@
 """Ruri Blender 材质栈运行时(生成物,勿手改)。
 
-本平台产物同批同 stamp(65be755c8b5a25a6):每个生成栈一个 <栈名>.blend(模板节点组库,codegen 期
+本平台产物同批同 stamp(5e9b64a4d34e4538):每个生成栈一个 <栈名>.blend(模板节点组库,codegen 期
 headless 物化),外加包清单 RuriManifest.json(管线映射 pipeline + 全部栈清单 stacks;导入时把
 stacks 载入为 MANIFESTS,每条自带它的 blend 文件名与组名单),外加**全平台唯一的**本文件
 (平台 ruri_endfield 的包入口)—— 运行时。
@@ -4219,6 +4219,13 @@ class Stack:
             armature_world = evaluated_armature.matrix_world.to_3x3()
             delta = (armature_world @ pose.matrix.to_3x3() @ pose.bone.matrix_local.to_3x3().inverted()
                      @ armature_world.inverted())
+            # 对象空间约定为 SwapYZ(+Y 朝前,顶层带 Rz(180°));若脸部网格已归零烘焙为 -Y 朝前,补 Rz(180°) 对齐。
+            mesh_data = getattr(obj, 'data', None)
+            if mesh_data is not None and hasattr(mesh_data, 'polygons') and len(mesh_data.polygons) > 0:
+                avg_ny = sum(p.normal.y for p in mesh_data.polygons)
+                if avg_ny < 0.0:
+                    flip_z = mathutils.Matrix(((-1.0, 0.0, 0.0), (0.0, -1.0, 0.0), (0.0, 0.0, 1.0)))
+                    delta = delta @ (armature_world @ flip_z @ armature_world.inverted())
             rotation = basis.transposed() @ delta @ basis
             # 🔴 着色器读的是**求值副本**上的属性。本 handler 跑在 depsgraph_update_post,
             # 那一拍的求值副本已经建好了 —— 只写原始副本 = 画面永远慢一拍;而"值没变就不写"
