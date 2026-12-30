@@ -1,6 +1,6 @@
 """Ruri Blender 材质栈运行时(生成物,勿手改)。
 
-本平台产物同批同 stamp(d5d5decf6362817e):每个生成栈一个 <栈名>.blend(模板节点组库,codegen 期
+本平台产物同批同 stamp(753250312cab040f):每个生成栈一个 <栈名>.blend(模板节点组库,codegen 期
 headless 物化),外加包清单 RuriManifest.json(管线映射 pipeline + 全部栈清单 stacks;导入时把
 stacks 载入为 MANIFESTS,每条自带它的 blend 文件名与组名单),外加**全平台唯一的**本文件
 (平台 ruri_silverpalace 的包入口)—— 运行时。
@@ -5915,7 +5915,7 @@ class Stack:
 
     @staticmethod
     def exposure_state_name():
-        """各材质栈从世界读的曝光状态(陈述者 post_exposure)的名字:真源渲染管线每帧把乘在画面上的曝光 E 写成
+        """各栈从场景读的曝光状态(陈述者 post_exposure)的名字:真源渲染管线每帧把乘在画面上的曝光 E 写成
         x = E、y = 1/E,角色与不吃曝光的发光拿 1/E 抵掉。没有栈读它答 None;只能有一份。"""
         names = sorted({name for stack in STACKS for name, (statement, _base) in stack.level_global_bases().items()
                         if statement == 'post_exposure'})
@@ -5960,11 +5960,15 @@ class Stack:
         return stops.outputs[0]
 
     def _refuse_unstated(self, tree, scene, delivered):
-        """最终渲染里,自动曝光在测光、场景上却没有宿主陈述的曝光状态,就整帧送品红拒绝出图。材质拿不到本帧的 E,只能
+        """最终渲染里,材质依赖曝光、自动曝光在测光、场景上却没有宿主陈述的曝光状态,就整帧送品红拒绝出图。材质拿不到本帧的 E,只能
         由宿主逐帧出图把它写成场景上的曝光状态(这一次出图的状态,不是关卡的内容,材质经视图层属性先找场景);没有它
         材质落在缺省 E = 1,画面就是错的。有状态时不比较:曝光是前几帧向测到的目标适应过来的,本来就不等于本帧测到的
         目标。视口照常(它从不出片)。"""
-        if self.exposure_state_name() is None or self.exposure_state_present(scene):
+        # 只有后处理读曝光时,单帧可以直接用本帧测光,不需要材质提前知道曝光。
+        name = self.exposure_state_name()
+        if name is None or name in scene or not any(
+                statement == 'post_exposure' for stack in STACKS if stack.post is None
+                for statement, _base in stack.level_global_bases().values()):
             return delivered
         colour = tree.nodes.new('ShaderNodeCombineXYZ')
         colour[self.POST_CHAIN_KEY] = 'auto_exposure'
